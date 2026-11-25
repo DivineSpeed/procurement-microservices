@@ -1,6 +1,6 @@
 package tn.esprit.rh.achat.controllers;
 
-import io.swagger.annotations.Api;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.rh.achat.dto.FournisseurDTO;
@@ -13,7 +13,7 @@ import java.util.stream.Collectors;
 
 
 @RestController
-@Api(tags = "Gestion des fournisseurs")
+@Tag(name = "Gestion des fournisseurs")
 @RequestMapping("/fournisseur")
 public class FournisseurRestController {
 

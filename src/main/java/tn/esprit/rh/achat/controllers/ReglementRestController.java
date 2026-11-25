@@ -1,6 +1,6 @@
 package tn.esprit.rh.achat.controllers;
 
-import io.swagger.annotations.Api;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 @RestController
-@Api(tags = "Gestion des reglements")
+@Tag(name = "Gestion des reglements")
 @RequestMapping("/reglement")
 public class ReglementRestController {
 
