@@ -1,6 +1,6 @@
 # Configuration of achat-service (the monolith until the Phase 3 split), served by the Config Server
 # (its local application.properties only holds its name and the Config Server address).
-# The database password is NOT here: it comes from the env var SPRING_DATASOURCE_PASSWORD.
+# The database password is NOT here: only the placeholder ${ACHAT_DB_PASSWORD}, resolved by the service.
 
 server:
   port: 8089
@@ -16,6 +16,8 @@ spring:
     # DB_URL overrides it in Docker (jdbc:mysql://achat-mysql:3306/...)
     url: ${DB_URL:jdbc:mysql://localhost:3306/achatdb?createDatabaseIfNotExist=true&serverTimezone=UTC}
     username: ${DB_USERNAME:achat}
+    # Resolved by the service from its environment (.env loaded by start-stack.ps1), never stored here
+    password: ${ACHAT_DB_PASSWORD:}
   jpa:
     show-sql: true
     hibernate:
