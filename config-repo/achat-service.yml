@@ -1,0 +1,44 @@
+# Configuration of achat-service (the monolith until the Phase 3 split), served by the Config Server.
+# Same settings as its former application.properties; issue #12 makes the service read them from here.
+# The database password is NOT here: it comes from the env var SPRING_DATASOURCE_PASSWORD.
+
+server:
+  port: 8089
+  servlet:
+    context-path: /SpringMVC
+  tomcat:
+    # Tomcat thread pool metrics (tomcat_threads_*): Spring Boot disables Tomcat's MBean registry by default
+    mbeanregistry:
+      enabled: true
+
+spring:
+  datasource:
+    # DB_URL overrides it in Docker (jdbc:mysql://achat-mysql:3306/...)
+    url: ${DB_URL:jdbc:mysql://localhost:3306/achatdb?createDatabaseIfNotExist=true&serverTimezone=UTC}
+    username: ${DB_USERNAME:achat}
+  jpa:
+    show-sql: true
+    hibernate:
+      ddl-auto: update
+
+logging:
+  level:
+    root: INFO
+    org.springframework: INFO
+    com.zaxxer.hikari: INFO
+
+# /SpringMVC/swagger-ui/index.html and /SpringMVC/v3/api-docs; only the REST controllers are documented
+springdoc:
+  packages-to-scan: tn.esprit.rh.achat.controllers
+
+management:
+  endpoint:
+    health:
+      group:
+        readiness:
+          # Readiness also checks the database; liveness stays app-only (a DB outage does not restart the pod)
+          include: readinessState,db
+
+# Demo of a live configuration change (issue #12): change it here, POST /SpringMVC/actuator/refresh, read it again
+achat:
+  message: Configuration served by the Config Server

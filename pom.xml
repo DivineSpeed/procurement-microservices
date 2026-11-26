@@ -24,6 +24,7 @@
 	<description>Projet achat: architecture microservices avec Spring Cloud (DS Microservices GL5)</description>
 
 	<modules>
+		<module>config-server</module>
 		<module>achat-service</module>
 	</modules>
 
