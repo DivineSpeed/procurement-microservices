@@ -22,9 +22,59 @@ spring:
       client:
         config:
           # All Feign clients (produit-service, fournisseur-service, operateur-service): log one line per call
-          # (method, URL, status, duration). Timeouts, retry and circuit breaker come in Phase 4 (Resilience4j).
+          # (method, URL, status, duration), and explicit timeouts (Feign's defaults are 10 s / 60 s: a slow
+          # dependency would hold our request thread for a minute).
           default:
             logger-level: basic
+            connect-timeout: 1000
+            read-timeout: 3000
+
+# Resilience4j around facture-service's Feign calls (clients.resilience.*Remote): Retry( CircuitBreaker( call ) ).
+# One instance per dependency, so one failing service does not open the circuit of the others.
+resilience4j:
+  retry:
+    configs:
+      default:
+        # brief: "réessayer jusqu'à 3 fois avec une pause de 500ms" (3 attempts in total)
+        max-attempts: 3
+        wait-duration: 500ms
+        # only transient failures (connection failed/reset, 502/503/504, 429); never 404/400, nor a read timeout
+        retry-exception-predicate: tn.esprit.rh.facture.clients.resilience.TransientFailure
+    instances:
+      produitService:
+        base-config: default
+      fournisseurService:
+        base-config: default
+      operateurService:
+        base-config: default
+  circuitbreaker:
+    configs:
+      default:
+        # over the last 10 calls (once at least 5 were made): open if >= 50 % failed or were slow (> 2 s)
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        slow-call-duration-threshold: 2s
+        slow-call-rate-threshold: 50
+        # open: calls refused at once (no waiting on a dead service) for 10 s, then 3 trial calls (half-open)
+        wait-duration-in-open-state: 10s
+        automatic-transition-from-open-to-half-open-enabled: true
+        permitted-number-of-calls-in-half-open-state: 3
+        # a 404/400 is a wrong request, not a failing service: it neither counts as a failure nor as a success
+        ignore-exceptions:
+          - feign.FeignException$NotFound
+          - feign.FeignException$BadRequest
+        # state visible in /actuator/health, without turning facture-service DOWN (it still works, degraded)
+        register-health-indicator: true
+        allow-health-indicator-to-fail: false
+    instances:
+      produitService:
+        base-config: default
+      fournisseurService:
+        base-config: default
+      operateurService:
+        base-config: default
 
 logging:
   level:
@@ -38,8 +88,18 @@ springdoc:
   packages-to-scan: tn.esprit.rh.facture.controllers
 
 management:
+  endpoints:
+    web:
+      exposure:
+        # shared list (application.yml) + the Resilience4j endpoints: circuit states, retry/circuit events
+        include: health,info,prometheus,refresh,circuitbreakers,circuitbreakerevents,retries,retryevents
   endpoint:
     health:
+      show-details: always
       group:
         readiness:
           include: readinessState,db
+  health:
+    # circuit breaker states in /actuator/health (details)
+    circuitbreakers:
+      enabled: true
