@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Starts the Config Server on the "native" backend (the real config-repo/ folder, no GitHub access needed)
- * and checks that it serves achat-service's configuration merged with the shared application.yml.
+ * and checks that it serves a service's configuration merged with the shared application.yml.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("native")
@@ -24,13 +24,13 @@ class ConfigServerApplicationTest {
 	private TestRestTemplate rest;
 
 	@Test
-	void servesAchatServiceConfiguration() {
-		ResponseEntity<String> response = rest.getForEntity("/achat-service/default", String.class);
+	void servesProduitServiceConfiguration() {
+		ResponseEntity<String> response = rest.getForEntity("/produit-service/default", String.class);
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 		// Property sources: the service file and the shared file
 		assertThat(response.getBody())
-				.contains("achat-service.yml")
+				.contains("produit-service.yml")
 				.contains("application.yml")
 				.contains("server.port");
 	}

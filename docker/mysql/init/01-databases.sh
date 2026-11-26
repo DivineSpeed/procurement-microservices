@@ -23,8 +23,5 @@ create_service_db fournisseur_db fournisseur "${FOURNISSEUR_DB_PASSWORD:-}"
 create_service_db operateur_db   operateur   "${OPERATEUR_DB_PASSWORD:-}"
 create_service_db facture_db     facture     "${FACTURE_DB_PASSWORD:-}"
 
-# Temporary: the monolith's database, until achat-service is removed (last issue of Phase 3)
-create_service_db achatdb        achat       "${ACHAT_DB_PASSWORD:-}"
-
 mysql --protocol=socket -uroot -p"${MYSQL_ROOT_PASSWORD}" -e "FLUSH PRIVILEGES;"
 echo "[init] done"

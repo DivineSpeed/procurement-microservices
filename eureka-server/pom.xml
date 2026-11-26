@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   eureka-server: service registry and discovery (Spring Cloud Netflix Eureka, port 8761).
-  Services register here; the Gateway and Feign clients look them up by name (lb://achat-service).
+  Services register here; the Gateway and Feign clients look them up by name (lb://produit-service).
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
 		 xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">

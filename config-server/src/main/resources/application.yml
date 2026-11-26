@@ -1,5 +1,5 @@
 # Config Server: http://localhost:8888
-#   GET /{application}/{profile}[/{label}]  e.g. /achat-service/default, /achat-service/default/development
+#   GET /{application}/{profile}[/{label}]  e.g. /produit-service/default, /produit-service/default/development
 #
 # Two backends:
 #   - default: Git. Reads config-repo/ in this GitHub repository (branch "development").
