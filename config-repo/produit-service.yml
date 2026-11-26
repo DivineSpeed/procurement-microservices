@@ -1,0 +1,35 @@
+# Configuration of produit-service, served by the Config Server.
+# Own database produit_db, own user "produit" (rights on produit_db only). The password is NOT here: only the
+# placeholder ${PRODUIT_DB_PASSWORD}, resolved by the service from its environment (.env).
+server:
+  port: 8091
+  tomcat:
+    mbeanregistry:
+      enabled: true
+
+spring:
+  datasource:
+    # PRODUIT_DB_URL overrides it in Docker (jdbc:mysql://achat-mysql:3306/produit_db?...)
+    url: ${PRODUIT_DB_URL:jdbc:mysql://localhost:3306/produit_db?serverTimezone=UTC}
+    username: produit
+    password: ${PRODUIT_DB_PASSWORD:}
+  jpa:
+    show-sql: false
+    hibernate:
+      ddl-auto: update
+
+logging:
+  level:
+    root: INFO
+    tn.esprit.rh.produit: INFO
+
+# http://localhost:8091/swagger-ui/index.html
+springdoc:
+  packages-to-scan: tn.esprit.rh.produit.controllers
+
+management:
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: readinessState,db
