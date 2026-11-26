@@ -79,7 +79,7 @@ class UpdateEndpointsMockitoTest {
 
         ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> produitController.modifyProduit(dto));
 
-        assertEquals(HttpStatus.NOT_FOUND, e.getStatus());
+        assertEquals(HttpStatus.NOT_FOUND, e.getStatusCode());
         verify(produitService, never()).updateProduit(any());
     }
 
@@ -89,7 +89,7 @@ class UpdateEndpointsMockitoTest {
 
         ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> produitController.modifyProduit(dto));
 
-        assertEquals(HttpStatus.BAD_REQUEST, e.getStatus());
+        assertEquals(HttpStatus.BAD_REQUEST, e.getStatusCode());
         verifyNoInteractions(produitService);
     }
 
@@ -135,7 +135,7 @@ class UpdateEndpointsMockitoTest {
 
         ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> operateurController.modifyOperateur(dto));
 
-        assertEquals(HttpStatus.NOT_FOUND, e.getStatus());
+        assertEquals(HttpStatus.NOT_FOUND, e.getStatusCode());
         verify(operateurService, never()).updateOperateur(any());
     }
 
@@ -246,6 +246,6 @@ class UpdateEndpointsMockitoTest {
 
         ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> stockController.modifyStock(dto));
 
-        assertEquals(HttpStatus.NOT_FOUND, e.getStatus());
+        assertEquals(HttpStatus.NOT_FOUND, e.getStatusCode());
     }
 }
