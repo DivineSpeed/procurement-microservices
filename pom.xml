@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Parent (aggregator) POM of the achat microservices.
+  - Inherits Spring Boot 3.5's dependency and plugin management.
+  - Imports the Spring Cloud release train once, so every module uses the same Cloud versions.
+  - Holds the versions and plugin configuration shared by all modules.
+  Build everything from this folder: mvnw clean verify
+-->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
 		 xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
 	<modelVersion>4.0.0</modelVersion>
@@ -9,32 +16,58 @@
 		<relativePath /> <!-- lookup parent from repository -->
 	</parent>
 	<groupId>tn.esprit.rh</groupId>
-	<artifactId>achat</artifactId>
+	<artifactId>achat-microservices</artifactId>
 	<!-- SNAPSHOT: every pipeline run can redeploy to Nexus (release versions cannot be redeployed) -->
 	<version>1.0-SNAPSHOT</version>
-	<name>achat</name>
-	<description>Projet achat (DevOps, puis DS Microservices)</description>
+	<packaging>pom</packaging>
+	<name>achat-microservices</name>
+	<description>Projet achat: architecture microservices avec Spring Cloud (DS Microservices GL5)</description>
+
+	<modules>
+		<module>config-server</module>
+		<module>eureka-server</module>
+		<module>gateway-service</module>
+		<module>achat-service</module>
+	</modules>
+
 	<properties>
 		<java.version>21</java.version>
-		<!-- Log4j2 and maven-jar-plugin are managed by Spring Boot 3.5 (the old overrides are no longer needed) -->
-		<sonar-maven-plugin.version>5.8.0.7211</sonar-maven-plugin.version>
+		<!-- Spring Cloud release train for Spring Boot 3.5 (2025.1.x is for Boot 4) -->
+		<spring-cloud.version>2025.0.3</spring-cloud.version>
 		<!-- Not managed by Spring Boot: pinned so the build does not silently pick up new releases -->
-		<jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
-		<micrometer-jvm-extras.version>0.3.0</micrometer-jvm-extras.version>
 		<springdoc-openapi.version>2.8.17</springdoc-openapi.version>
+		<micrometer-jvm-extras.version>0.3.0</micrometer-jvm-extras.version>
+		<jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
+		<sonar-maven-plugin.version>5.8.0.7211</sonar-maven-plugin.version>
 		<!-- Overrides Boot's managed Lombok version; used by the dependency and the annotation processor -->
 		<lombok.version>1.18.42</lombok.version>
-		<sonar.coverage.jacoco.xmlReportPaths>
-	        ${project.build.directory}/site/jacoco/jacoco.xml
-	    </sonar.coverage.jacoco.xmlReportPaths>
-		<sonar.coverage.exclusions>
-			**/entities/**,
-			**/controllers/**,
-			**/util/**,
-			**/dto/*.java,
-			**/AchatApplication.java
-		</sonar.coverage.exclusions>
+		<!-- Each module's JaCoCo report, read by the Sonar scanner -->
+		<sonar.coverage.jacoco.xmlReportPaths>${project.build.directory}/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
 	</properties>
+
+	<dependencyManagement>
+		<dependencies>
+			<dependency>
+				<groupId>org.springframework.cloud</groupId>
+				<artifactId>spring-cloud-dependencies</artifactId>
+				<version>${spring-cloud.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+			<!-- OpenAPI 3 docs + Swagger UI for Spring MVC services -->
+			<dependency>
+				<groupId>org.springdoc</groupId>
+				<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+				<version>${springdoc-openapi.version}</version>
+			</dependency>
+			<!-- Process RSS/VSS/swap memory and thread count (Grafana JVM dashboard) -->
+			<dependency>
+				<groupId>io.github.mweirauch</groupId>
+				<artifactId>micrometer-jvm-extras</artifactId>
+				<version>${micrometer-jvm-extras.version}</version>
+			</dependency>
+		</dependencies>
+	</dependencyManagement>
 
 	<distributionManagement>
 		<!-- "nexus" matches the <server> id in ci/settings.xml; the hostname resolves on the compose network -->
@@ -48,136 +81,52 @@
 		</snapshotRepository>
 	</distributionManagement>
 
-	<dependencies>
-		<!-- Logging: Log4j2 instead of Logback. Every starter depends on spring-boot-starter, and this direct
-		     declaration wins Maven's dependency mediation, so the exclusion applies project-wide. -->
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter</artifactId>
-			<exclusions>
-				<exclusion>
-					<groupId>org.springframework.boot</groupId>
-					<artifactId>spring-boot-starter-logging</artifactId>
-				</exclusion>
-			</exclusions>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-log4j2</artifactId>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-data-jpa</artifactId>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-web</artifactId>
-		</dependency>
-		<!-- Health probes for Kubernetes and /actuator/prometheus metrics for Prometheus -->
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-actuator</artifactId>
-		</dependency>
-		<dependency>
-			<groupId>io.micrometer</groupId>
-			<artifactId>micrometer-registry-prometheus</artifactId>
-		</dependency>
-		<!-- Process RSS/VSS/swap memory and thread count (Grafana JVM dashboard): shows the container's real
-		     memory against its limit. -->
-		<dependency>
-			<groupId>io.github.mweirauch</groupId>
-			<artifactId>micrometer-jvm-extras</artifactId>
-			<version>${micrometer-jvm-extras.version}</version>
-		</dependency>
-
-		<dependency>
-			<groupId>com.mysql</groupId>
-			<artifactId>mysql-connector-j</artifactId>
-			<scope>runtime</scope>
-		</dependency>
-		<dependency>
-			<groupId>org.projectlombok</groupId>
-			<artifactId>lombok</artifactId>
-			<version>${lombok.version}</version>
-			<scope>provided</scope>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-test</artifactId>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>com.h2database</groupId>
-			<artifactId>h2</artifactId>
-			<scope>test</scope>
-		</dependency>
-
-		<!-- OpenAPI 3 docs + Swagger UI (Springfox does not support Spring Boot 3) -->
-		<dependency>
-			<groupId>org.springdoc</groupId>
-			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-			<version>${springdoc-openapi.version}</version>
-		</dependency>
-
-	</dependencies>
-
 	<build>
-		<!-- Stable jar name (target/achat.jar) used by the Dockerfile -->
-		<finalName>achat</finalName>
+		<pluginManagement>
+			<plugins>
+				<!-- Lombok declared explicitly as the annotation processor: newer javac versions no longer
+				     run processors found on the class path implicitly (harmless for modules without Lombok) -->
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-compiler-plugin</artifactId>
+					<configuration>
+						<annotationProcessorPaths>
+							<path>
+								<groupId>org.projectlombok</groupId>
+								<artifactId>lombok</artifactId>
+								<version>${lombok.version}</version>
+							</path>
+						</annotationProcessorPaths>
+					</configuration>
+				</plugin>
+				<!-- Executable jar per service; Lombok is compile-time only, kept out of the jar -->
+				<plugin>
+					<groupId>org.springframework.boot</groupId>
+					<artifactId>spring-boot-maven-plugin</artifactId>
+					<configuration>
+						<excludes>
+							<exclude>
+								<groupId>org.projectlombok</groupId>
+								<artifactId>lombok</artifactId>
+							</exclude>
+						</excludes>
+					</configuration>
+				</plugin>
+				<!-- Recent scanner required by SonarQube 26.x; run from this folder: mvnw sonar:sonar -->
+				<plugin>
+					<groupId>org.sonarsource.scanner.maven</groupId>
+					<artifactId>sonar-maven-plugin</artifactId>
+					<version>${sonar-maven-plugin.version}</version>
+				</plugin>
+			</plugins>
+		</pluginManagement>
+
 		<plugins>
-			<!-- Lombok declared explicitly as the annotation processor: newer javac versions no longer
-			     run processors found on the class path implicitly -->
-			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-compiler-plugin</artifactId>
-				<configuration>
-					<annotationProcessorPaths>
-						<path>
-							<groupId>org.projectlombok</groupId>
-							<artifactId>lombok</artifactId>
-							<version>${lombok.version}</version>
-						</path>
-					</annotationProcessorPaths>
-				</configuration>
-			</plugin>
-			<plugin>
-				<groupId>org.springframework.boot</groupId>
-				<artifactId>spring-boot-maven-plugin</artifactId>
-				<configuration>
-					<excludes>
-						<exclude>
-							<groupId>org.projectlombok</groupId>
-							<artifactId>lombok</artifactId>
-						</exclude>
-					</excludes>
-				</configuration>
-			</plugin>
-
-			<!-- Recent scanner required by SonarQube 26.x; it runs on Java 17+ (the Jenkins Sonar stage uses JDK 21) -->
-			<plugin>
-				<groupId>org.sonarsource.scanner.maven</groupId>
-				<artifactId>sonar-maven-plugin</artifactId>
-				<version>${sonar-maven-plugin.version}</version>
-			</plugin>
-
+			<!-- Coverage for every module: agent during tests, XML/HTML report after the test phase -->
 			<plugin>
 				<groupId>org.jacoco</groupId>
 				<artifactId>jacoco-maven-plugin</artifactId>
 				<version>${jacoco-maven-plugin.version}</version>
-				<configuration>
-					<excludes>
-						<!-- Lombok-generated entity code — no business logic to test -->
-						<exclude>tn/esprit/rh/achat/entities/**</exclude>
-						<!-- Controllers are thin REST wrappers — tested via integration -->
-						<exclude>tn/esprit/rh/achat/controllers/**</exclude>
-						<!-- Swagger/config beans — framework boilerplate -->
-						<exclude>tn/esprit/rh/achat/util/**</exclude>
-						<!-- DTO POJOs (Lombok getters/setters only); the mappers in dto/mapper stay covered -->
-						<exclude>tn/esprit/rh/achat/dto/*.class</exclude>
-						<!-- Spring Boot entry point -->
-						<exclude>tn/esprit/rh/achat/AchatApplication.class</exclude>
-					</excludes>
-				</configuration>
 				<executions>
 					<execution>
 						<id>prepare-agent</id>
@@ -189,8 +138,7 @@
 						<goals><goal>report</goal></goals>
 					</execution>
 				</executions>
-        	</plugin>
-
+			</plugin>
 		</plugins>
 	</build>
 

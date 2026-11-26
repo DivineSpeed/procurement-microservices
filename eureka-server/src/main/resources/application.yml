@@ -1,0 +1,31 @@
+# Eureka Server: dashboard http://localhost:8761, registry REST API http://localhost:8761/eureka/apps
+server:
+  port: 8761
+
+spring:
+  application:
+    name: eureka-server
+
+eureka:
+  instance:
+    hostname: ${EUREKA_HOSTNAME:localhost}
+  client:
+    # Standalone server: it does not register with itself nor fetch a registry from a peer
+    register-with-eureka: false
+    fetch-registry: false
+    service-url:
+      defaultZone: http://${eureka.instance.hostname}:${server.port}/eureka/
+  server:
+    # Local demo settings: a stopped service disappears from the registry within seconds.
+    # Self-preservation (on by default) keeps instances when many heartbeats are missed at once, which protects
+    # a production cluster from network glitches but would keep dead instances listed during the failure demos.
+    enable-self-preservation: false
+    eviction-interval-timer-in-ms: 5000
+    # Single server: no peer to wait for at startup
+    wait-time-in-ms-when-sync-empty: 0
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

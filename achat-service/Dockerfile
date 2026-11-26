@@ -1,5 +1,6 @@
 # Runtime image for the achat Spring Boot app (Spring Boot 3.5 / Java 21).
-# The jar is built beforehand by Maven (`mvnw package` locally, or the Jenkins build stage).
+# The jar is built beforehand by Maven (`mvnw package` from the repo root, or the Jenkins build stage).
+# Build context = this folder (achat-service/): docker build -t achat:boot3 achat-service
 # Pinned to the same Java 21 update the project builds with (21.0.13).
 FROM eclipse-temurin:21.0.13_9-jre-alpine-3.24
 

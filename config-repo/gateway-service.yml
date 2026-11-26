@@ -1,0 +1,29 @@
+# Configuration of the API Gateway, served by the Config Server.
+# Routes are configuration: adding a service (Phase 3) = adding a route here, no rebuild of the Gateway.
+server:
+  port: 8090
+
+spring:
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            # Phase 2: the whole monolith behind one route. The Angular front calls /SpringMVC/..., so it works
+            # unchanged through the Gateway. Phase 3 replaces it with one route per microservice.
+            - id: achat-service
+              # lb:// = resolve "achat-service" in Eureka, pick an instance with Spring Cloud LoadBalancer
+              uri: lb://achat-service
+              predicates:
+                - Path=/SpringMVC/**
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # adds "gateway": GET /actuator/gateway/routes lists the live routes (demo / debugging)
+        include: health,info,prometheus,refresh,gateway
+  endpoint:
+    gateway:
+      # read-only: routes can be listed, not modified through the actuator
+      access: read-only
