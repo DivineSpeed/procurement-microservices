@@ -1,0 +1,35 @@
+# Configuration of fournisseur-service, served by the Config Server.
+# Own database fournisseur_db, own user "fournisseur" (rights on fournisseur_db only). The password is NOT here:
+# only the placeholder ${FOURNISSEUR_DB_PASSWORD}, resolved by the service from its environment (.env).
+server:
+  port: 8092
+  tomcat:
+    mbeanregistry:
+      enabled: true
+
+spring:
+  datasource:
+    # FOURNISSEUR_DB_URL overrides it in Docker (jdbc:mysql://achat-mysql:3306/fournisseur_db?...)
+    url: ${FOURNISSEUR_DB_URL:jdbc:mysql://localhost:3306/fournisseur_db?serverTimezone=UTC}
+    username: fournisseur
+    password: ${FOURNISSEUR_DB_PASSWORD:}
+  jpa:
+    show-sql: false
+    hibernate:
+      ddl-auto: update
+
+logging:
+  level:
+    root: INFO
+    tn.esprit.rh.fournisseur: INFO
+
+# http://localhost:8092/swagger-ui/index.html
+springdoc:
+  packages-to-scan: tn.esprit.rh.fournisseur.controllers
+
+management:
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: readinessState,db
