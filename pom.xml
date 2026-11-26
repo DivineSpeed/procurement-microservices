@@ -28,6 +28,7 @@
 		<module>eureka-server</module>
 		<module>gateway-service</module>
 		<module>produit-service</module>
+		<module>fournisseur-service</module>
 		<module>achat-service</module>
 	</modules>
 
