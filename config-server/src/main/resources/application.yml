@@ -1,0 +1,46 @@
+# Config Server: http://localhost:8888
+#   GET /{application}/{profile}[/{label}]  e.g. /achat-service/default, /achat-service/default/development
+#
+# Two backends:
+#   - default: Git. Reads config-repo/ in this GitHub repository (branch "development").
+#     The repo is private: a read-only fine-grained token comes from the env var CONFIG_GIT_TOKEN (never in a file).
+#   - profile "native": reads the local config-repo/ folder (offline fallback for the demo):
+#     java -jar config-server/target/config-server.jar --spring.profiles.active=native   (run from the repo root)
+server:
+  port: 8888
+
+spring:
+  application:
+    name: config-server
+  cloud:
+    config:
+      server:
+        git:
+          uri: ${CONFIG_GIT_URI:https://github.com/DivineSpeed/achat-microservices.git}
+          search-paths: config-repo
+          default-label: development
+          username: ${CONFIG_GIT_USERNAME:DivineSpeed}
+          password: ${CONFIG_GIT_TOKEN:}
+          # Clone at startup: fail fast if the repo or the token is wrong, instead of on the first request
+          clone-on-start: true
+          # Fetch from GitHub at most every 30 s (each request otherwise triggers a fetch)
+          refresh-rate: 30
+          timeout: 10
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+---
+# Offline fallback: local folder instead of GitHub
+spring:
+  config:
+    activate:
+      on-profile: native
+  cloud:
+    config:
+      server:
+        native:
+          search-locations: ${CONFIG_REPO_LOCATION:file:./config-repo/}
