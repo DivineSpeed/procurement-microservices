@@ -1,5 +1,5 @@
-# Configuration of achat-service (the monolith until the Phase 3 split), served by the Config Server.
-# Same settings as its former application.properties; issue #12 makes the service read them from here.
+# Configuration of achat-service (the monolith until the Phase 3 split), served by the Config Server
+# (its local application.properties only holds its name and the Config Server address).
 # The database password is NOT here: it comes from the env var SPRING_DATASOURCE_PASSWORD.
 
 server:
@@ -39,6 +39,13 @@ management:
           # Readiness also checks the database; liveness stays app-only (a DB outage does not restart the pod)
           include: readinessState,db
 
-# Demo of a live configuration change (issue #12): change it here, POST /SpringMVC/actuator/refresh, read it again
+eureka:
+  instance:
+    # The service lives under /SpringMVC: point the Eureka dashboard links and health URL there
+    status-page-url-path: /SpringMVC/actuator/info
+    health-check-url-path: /SpringMVC/actuator/health
+
+# Demo of a live configuration change: GET /SpringMVC/config/message, change the value here,
+# POST /SpringMVC/actuator/refresh, GET again -> new value without restart (ConfigDemoController, @RefreshScope)
 achat:
   message: Configuration served by the Config Server
