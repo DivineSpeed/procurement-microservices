@@ -4,9 +4,9 @@ import feign.FeignException;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import tn.esprit.rh.facture.clients.FournisseurClient;
-import tn.esprit.rh.facture.clients.OperateurClient;
-import tn.esprit.rh.facture.clients.ProduitClient;
+import tn.esprit.rh.facture.clients.resilience.FournisseurRemote;
+import tn.esprit.rh.facture.clients.resilience.OperateurRemote;
+import tn.esprit.rh.facture.clients.resilience.ProduitRemote;
 import tn.esprit.rh.facture.clients.dto.FournisseurDTO;
 import tn.esprit.rh.facture.clients.dto.OperateurDTO;
 import tn.esprit.rh.facture.clients.dto.ProduitDTO;
@@ -24,9 +24,10 @@ import java.util.function.Supplier;
 
 /**
  * Invoices. Fournisseurs, operateurs and produits belong to other services: they are referenced by id and checked
- * (produits also priced) through the Feign clients. A reference that its service reports as missing (404) becomes
- * a NotFoundException here, so the caller gets a 404 too (the monolith threw NullPointerException).
- * Other remote failures (service down, timeout) still propagate: Retry, Circuit Breaker and fallback come in Phase 4.
+ * (produits also priced) through resilient adapters (clients.resilience: Feign + Retry + Circuit Breaker).
+ * A reference that its service reports as missing (404) becomes a NotFoundException here, so the caller gets a 404
+ * too (the monolith threw NullPointerException). A dependency that stays unavailable after the retries (or whose
+ * circuit is open) arrives as DependencyUnavailableException (503).
  */
 @Service
 @Log4j2
@@ -38,11 +39,11 @@ public class FactureServiceImpl implements IFactureService {
 	@Autowired
 	ReglementServiceImpl reglementService;
 	@Autowired
-	ProduitClient produitClient;
+	ProduitRemote produitRemote;
 	@Autowired
-	FournisseurClient fournisseurClient;
+	FournisseurRemote fournisseurRemote;
 	@Autowired
-	OperateurClient operateurClient;
+	OperateurRemote operateurRemote;
 
 	@Override
 	public List<Facture> retrieveAllFactures() {
@@ -188,15 +189,15 @@ public class FactureServiceImpl implements IFactureService {
 	}
 
 	private ProduitDTO requireProduit(Long id) {
-		return remote("Produit", id, () -> produitClient.retrieveProduit(id));
+		return remote("Produit", id, () -> produitRemote.retrieveProduit(id));
 	}
 
 	private FournisseurDTO requireFournisseur(Long id) {
-		return remote("Fournisseur", id, () -> fournisseurClient.retrieveFournisseur(id));
+		return remote("Fournisseur", id, () -> fournisseurRemote.retrieveFournisseur(id));
 	}
 
 	private OperateurDTO requireOperateur(Long id) {
-		return remote("Operateur", id, () -> operateurClient.retrieveOperateur(id));
+		return remote("Operateur", id, () -> operateurRemote.retrieveOperateur(id));
 	}
 
 	/** One Feign call; the remote service's 404 becomes our NotFoundException (-> 404 for our caller). */

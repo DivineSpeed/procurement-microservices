@@ -1,20 +1,20 @@
 package tn.esprit.rh.facture.services;
 
-import feign.FeignException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import tn.esprit.rh.facture.clients.FournisseurClient;
-import tn.esprit.rh.facture.clients.OperateurClient;
-import tn.esprit.rh.facture.clients.ProduitClient;
+import tn.esprit.rh.facture.clients.resilience.FournisseurRemote;
+import tn.esprit.rh.facture.clients.resilience.OperateurRemote;
+import tn.esprit.rh.facture.clients.resilience.ProduitRemote;
 import tn.esprit.rh.facture.clients.dto.FournisseurDTO;
 import tn.esprit.rh.facture.clients.dto.OperateurDTO;
 import tn.esprit.rh.facture.clients.dto.ProduitDTO;
 import tn.esprit.rh.facture.entities.DetailFacture;
 import tn.esprit.rh.facture.entities.Facture;
 import tn.esprit.rh.facture.exceptions.BadRequestException;
+import tn.esprit.rh.facture.exceptions.DependencyUnavailableException;
 import tn.esprit.rh.facture.exceptions.NotFoundException;
 import tn.esprit.rh.facture.repositories.FactureRepository;
 
@@ -30,7 +30,7 @@ import static org.mockito.Mockito.*;
 
 /**
  * FactureServiceImpl with its repository AND its three Feign clients mocked: no database, no other service running.
- * The Feign mocks answer like the real clients: a DTO, or FeignException.NotFound when the remote service says 404.
+ * The adapter mocks answer like the real ones: a DTO, FeignException.NotFound when the remote service says 404, DependencyUnavailableException when it stays unavailable.
  */
 @ExtendWith(MockitoExtension.class)
 class FactureServiceImplMockitoTest {
@@ -40,11 +40,11 @@ class FactureServiceImplMockitoTest {
     @Mock
     private ReglementServiceImpl reglementService;
     @Mock
-    private ProduitClient produitClient;
+    private ProduitRemote produitRemote;
     @Mock
-    private FournisseurClient fournisseurClient;
+    private FournisseurRemote fournisseurRemote;
     @Mock
-    private OperateurClient operateurClient;
+    private OperateurRemote operateurRemote;
 
     @InjectMocks
     private FactureServiceImpl factureService;
@@ -143,25 +143,25 @@ class FactureServiceImplMockitoTest {
         assertFalse(saved.getArchivee());
         assertNotNull(saved.getDateCreationFacture());
         assertNotNull(saved.getDateDerniereModificationFacture());
-        verifyNoInteractions(produitClient, fournisseurClient, operateurClient);
+        verifyNoInteractions(produitRemote, fournisseurRemote, operateurRemote);
     }
 
     @Test
     void addFactureChecksTheFournisseurThroughFeign() {
         saveReturnsItsArgument();
-        when(fournisseurClient.retrieveFournisseur(3L)).thenReturn(fournisseur(3L));
+        when(fournisseurRemote.retrieveFournisseur(3L)).thenReturn(fournisseur(3L));
         Facture f = new Facture();
         f.setFournisseurId(3L);
 
         Facture saved = factureService.addFacture(f);
 
         assertEquals(3L, saved.getFournisseurId());
-        verify(fournisseurClient).retrieveFournisseur(3L);
+        verify(fournisseurRemote).retrieveFournisseur(3L);
     }
 
     @Test
     void addFactureFailsWith404WhenFournisseurIsUnknown() {
-        when(fournisseurClient.retrieveFournisseur(99L))
+        when(fournisseurRemote.retrieveFournisseur(99L))
                 .thenThrow(FeignErrors.notFound("http://fournisseur-service/fournisseur/retrieve-fournisseur/99"));
         Facture f = new Facture();
         f.setFournisseurId(99L);
@@ -175,8 +175,8 @@ class FactureServiceImplMockitoTest {
     @Test
     void addFacturePricesEachLineFromProduitService() {
         saveReturnsItsArgument();
-        when(produitClient.retrieveProduit(1L)).thenReturn(produit(1L, 10f));
-        when(produitClient.retrieveProduit(2L)).thenReturn(produit(2L, 5f));
+        when(produitRemote.retrieveProduit(1L)).thenReturn(produit(1L, 10f));
+        when(produitRemote.retrieveProduit(2L)).thenReturn(produit(2L, 5f));
         DetailFacture l1 = ligne(1L, 3, 10);     // 3 x 10 = 30, remise 10% = 3, total 27
         DetailFacture l2 = ligne(2L, 2, null);   // 2 x 5 = 10, no remise, total 10
         Facture f = factureAvec(l1, l2);
@@ -194,13 +194,13 @@ class FactureServiceImplMockitoTest {
         assertEquals(3f, saved.getMontantRemise(), 0.001f);
         assertSame(saved, l1.getFacture(), "each line points to its invoice (foreign key)");
         assertSame(saved, l2.getFacture());
-        verify(produitClient).retrieveProduit(1L);
-        verify(produitClient).retrieveProduit(2L);
+        verify(produitRemote).retrieveProduit(1L);
+        verify(produitRemote).retrieveProduit(2L);
     }
 
     @Test
     void addFactureFailsWith404WhenAProduitIsUnknown() {
-        when(produitClient.retrieveProduit(42L))
+        when(produitRemote.retrieveProduit(42L))
                 .thenThrow(FeignErrors.notFound("http://produit-service/produit/retrieve-produit/42"));
         Facture f = factureAvec(ligne(42L, 1, 0));
 
@@ -219,17 +219,17 @@ class FactureServiceImplMockitoTest {
         assertThrows(BadRequestException.class, () -> factureService.addFacture(sansProduit));
         assertThrows(BadRequestException.class, () -> factureService.addFacture(quantiteNulle));
         assertThrows(BadRequestException.class, () -> factureService.addFacture(remiseTropGrande));
-        verifyNoInteractions(produitClient);
+        verifyNoInteractions(produitRemote);
         verify(factureRepository, never()).save(any());
     }
 
     @Test
-    void otherRemoteErrorsPropagateUntilPhase4AddsResilience() {
-        when(produitClient.retrieveProduit(1L))
-                .thenThrow(FeignErrors.serviceUnavailable("http://produit-service/produit/retrieve-produit/1"));
+    void unavailableDependencyGives503AndSavesNothingUntilTheFallbacksOf35() {
+        when(produitRemote.retrieveProduit(1L)).thenThrow(new DependencyUnavailableException("produit-service",
+                FeignErrors.serviceUnavailable("http://produit-service/produit/retrieve-produit/1")));
         Facture f = factureAvec(ligne(1L, 1, 0));
 
-        assertThrows(FeignException.ServiceUnavailable.class, () -> factureService.addFacture(f));
+        assertThrows(DependencyUnavailableException.class, () -> factureService.addFacture(f));
         verify(factureRepository, never()).save(any());
     }
 
@@ -267,7 +267,7 @@ class FactureServiceImplMockitoTest {
     void assignOperateurStoresTheOperateurIdOnTheFacture() {
         Facture facture = new Facture();
         when(factureRepository.findById(2L)).thenReturn(Optional.of(facture));
-        when(operateurClient.retrieveOperateur(1L)).thenReturn(operateur(1L));
+        when(operateurRemote.retrieveOperateur(1L)).thenReturn(operateur(1L));
 
         factureService.assignOperateurToFacture(1L, 2L);
 
@@ -278,7 +278,7 @@ class FactureServiceImplMockitoTest {
     @Test
     void assignOperateurFailsWith404WhenOperateurIsUnknown() {
         when(factureRepository.findById(2L)).thenReturn(Optional.of(new Facture()));
-        when(operateurClient.retrieveOperateur(9L))
+        when(operateurRemote.retrieveOperateur(9L))
                 .thenThrow(FeignErrors.notFound("http://operateur-service/operateur/retrieve-operateur/9"));
 
         NotFoundException e = assertThrows(NotFoundException.class, () -> factureService.assignOperateurToFacture(9L, 2L));
@@ -292,7 +292,7 @@ class FactureServiceImplMockitoTest {
         when(factureRepository.findById(9L)).thenReturn(Optional.empty());
 
         assertThrows(NotFoundException.class, () -> factureService.assignOperateurToFacture(1L, 9L));
-        verifyNoInteractions(operateurClient);
+        verifyNoInteractions(operateurRemote);
     }
 
     // ---------------------------------------------------------------
@@ -302,17 +302,17 @@ class FactureServiceImplMockitoTest {
     @Test
     void getFacturesByFournisseurChecksTheFournisseurThenReadsLocalInvoices() {
         List<Facture> factures = Arrays.asList(new Facture(), new Facture());
-        when(fournisseurClient.retrieveFournisseur(1L)).thenReturn(fournisseur(1L));
+        when(fournisseurRemote.retrieveFournisseur(1L)).thenReturn(fournisseur(1L));
         when(factureRepository.findByFournisseurId(1L)).thenReturn(factures);
 
         assertEquals(2, factureService.getFacturesByFournisseur(1L).size());
-        verify(fournisseurClient).retrieveFournisseur(1L);
+        verify(fournisseurRemote).retrieveFournisseur(1L);
     }
 
     @Test
     void getFacturesByFournisseurFailsWith404WhenFournisseurIsUnknown() {
         // The monolith threw NullPointerException here
-        when(fournisseurClient.retrieveFournisseur(42L))
+        when(fournisseurRemote.retrieveFournisseur(42L))
                 .thenThrow(FeignErrors.notFound("http://fournisseur-service/fournisseur/retrieve-fournisseur/42"));
 
         assertThrows(NotFoundException.class, () -> factureService.getFacturesByFournisseur(42L));
@@ -352,6 +352,6 @@ class FactureServiceImplMockitoTest {
         f.setMontantFacture(50f);
 
         assertEquals(50f, factureService.addFacture(f).getMontantFacture(), 0.001f);
-        verifyNoInteractions(produitClient);
+        verifyNoInteractions(produitRemote);
     }
 }
