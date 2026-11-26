@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  gateway-service: single entry point for clients (Spring Cloud Gateway, port 8090).
+  Routes come from the Config Server (config-repo/gateway-service.yml); targets are resolved through
+  Eureka and load-balanced by Spring Cloud LoadBalancer (uri: lb://<service-name>).
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+		 xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+	<parent>
+		<groupId>tn.esprit.rh</groupId>
+		<artifactId>achat-microservices</artifactId>
+		<version>1.0-SNAPSHOT</version>
+	</parent>
+	<artifactId>gateway-service</artifactId>
+	<name>gateway-service</name>
+	<description>API Gateway (routage centralise vers les microservices)</description>
+
+	<dependencies>
+		<!-- Reactive Gateway (Netty/WebFlux). Gateway 4.3 name: the former spring-cloud-starter-gateway
+		     is now a deprecated alias of this starter. Versions from the Spring Cloud BOM. -->
+		<dependency>
+			<groupId>org.springframework.cloud</groupId>
+			<artifactId>spring-cloud-starter-gateway-server-webflux</artifactId>
+		</dependency>
+		<!-- Registers in Eureka and resolves lb://<service> to live instances -->
+		<dependency>
+			<groupId>org.springframework.cloud</groupId>
+			<artifactId>spring-cloud-starter-netflix-eureka-client</artifactId>
+		</dependency>
+		<!-- Loads its configuration (routes included) from the Config Server -->
+		<dependency>
+			<groupId>org.springframework.cloud</groupId>
+			<artifactId>spring-cloud-starter-config</artifactId>
+		</dependency>
+		<!-- /actuator/health, /actuator/gateway/routes, /actuator/refresh -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-actuator</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+	</dependencies>
+
+	<build>
+		<finalName>gateway-service</finalName>
+		<plugins>
+			<plugin>
+				<groupId>org.springframework.boot</groupId>
+				<artifactId>spring-boot-maven-plugin</artifactId>
+			</plugin>
+		</plugins>
+	</build>
+
+</project>

@@ -1,0 +1,11 @@
+# Only what the Gateway needs before it can reach the Config Server; everything else (routes, Eureka URL,
+# actuator) comes from config-repo/application.yml + config-repo/gateway-service.yml.
+spring:
+  application:
+    name: gateway-service
+  config:
+    # "optional:": if the Config Server is down, the Gateway still starts (with no routes) instead of crashing
+    import: optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}
+
+server:
+  port: 8090
