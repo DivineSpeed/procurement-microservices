@@ -1,4 +1,0 @@
-# The image only needs the jar: send nothing else to the Docker daemon
-# (keeps .git, sources, toolchain/ and secrets like .env out of the build context).
-*
-!target/achat.jar

@@ -33,3 +33,8 @@ management:
       group:
         readiness:
           include: readinessState,db
+
+# Demo of a live configuration change (ConfigDemoController, @RefreshScope): GET /SpringMVC/config/message
+# through the Gateway, change the value here, POST http://localhost:8091/actuator/refresh, GET again -> new value
+produit:
+  message: Configuration served by the Config Server

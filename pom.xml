@@ -31,7 +31,6 @@
 		<module>fournisseur-service</module>
 		<module>operateur-service</module>
 		<module>facture-service</module>
-		<module>achat-service</module>
 	</modules>
 
 	<properties>

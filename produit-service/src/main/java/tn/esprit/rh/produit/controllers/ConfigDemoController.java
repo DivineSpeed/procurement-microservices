@@ -1,4 +1,4 @@
-package tn.esprit.rh.achat.controllers;
+package tn.esprit.rh.produit.controllers;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Value;
@@ -10,9 +10,10 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.Map;
 
 /**
- * Demo of centralised, live configuration: the value comes from config-repo/achat-service.yml.
- * Change it in config-repo, then POST /SpringMVC/actuator/refresh: @RefreshScope rebuilds this bean,
- * and GET /SpringMVC/config/message returns the new value without restarting the service.
+ * Demo of centralised, live configuration (moved from the monolith in #25): the value comes from
+ * config-repo/produit-service.yml. Change it in config-repo, then POST http://localhost:8091/actuator/refresh
+ * (actuators are not routed by the Gateway): @RefreshScope rebuilds this bean, and
+ * GET http://localhost:8090/SpringMVC/config/message returns the new value without restarting the service.
  */
 @RestController
 @RefreshScope
@@ -20,7 +21,7 @@ import java.util.Map;
 @Tag(name = "Configuration (Config Server)")
 public class ConfigDemoController {
 
-	@Value("${achat.message:local default (Config Server not used)}")
+	@Value("${produit.message:local default (Config Server not used)}")
 	private String message;
 
 	@GetMapping("/message")
