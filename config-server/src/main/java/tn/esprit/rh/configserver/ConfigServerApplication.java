@@ -6,7 +6,7 @@ import org.springframework.cloud.config.server.EnableConfigServer;
 
 /**
  * Spring Cloud Config Server: serves the configuration files of config-repo/ over HTTP,
- * e.g. GET /achat-service/default returns achat-service.yml merged with the shared application.yml.
+ * e.g. GET /produit-service/default returns produit-service.yml merged with the shared application.yml.
  */
 @SpringBootApplication
 @EnableConfigServer

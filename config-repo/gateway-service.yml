@@ -1,5 +1,5 @@
 # Configuration of the API Gateway, served by the Config Server.
-# Routes are configuration: adding a service (Phase 3) = adding a route here, no rebuild of the Gateway.
+# Routes are configuration: adding a service = adding a route here, no rebuild of the Gateway.
 server:
   port: 8090
 
@@ -8,14 +8,46 @@ spring:
     gateway:
       server:
         webflux:
+          # One route per microservice. The Angular front calls /SpringMVC/<resource>/... (the monolith's context
+          # path): the Gateway owns that public prefix and removes it (RewritePath), the services have none.
+          #   /SpringMVC/produit/retrieve-all-produits -> lb://produit-service/produit/retrieve-all-produits
+          # lb:// = resolve the name in Eureka, pick an instance with Spring Cloud LoadBalancer.
+          # ($\{s} instead of ${s}: the backslash stops Spring from reading it as a property placeholder)
           routes:
-            # Phase 2: the whole monolith behind one route. The Angular front calls /SpringMVC/..., so it works
-            # unchanged through the Gateway. Phase 3 replaces it with one route per microservice.
-            - id: achat-service
-              # lb:// = resolve "achat-service" in Eureka, pick an instance with Spring Cloud LoadBalancer
-              uri: lb://achat-service
+            - id: produit-service
+              uri: lb://produit-service
               predicates:
-                - Path=/SpringMVC/**
+                # /config/**: the @RefreshScope demo of the Config Server (moved from the monolith)
+                - Path=/SpringMVC/produit/**,/SpringMVC/stock/**,/SpringMVC/categorieProduit/**,/SpringMVC/config/**
+              filters:
+                - RewritePath=/SpringMVC/(?<s>.*), /$\{s}
+            - id: fournisseur-service
+              uri: lb://fournisseur-service
+              predicates:
+                - Path=/SpringMVC/fournisseur/**,/SpringMVC/secteurActivite/**
+              filters:
+                - RewritePath=/SpringMVC/(?<s>.*), /$\{s}
+            - id: operateur-service
+              uri: lb://operateur-service
+              predicates:
+                - Path=/SpringMVC/operateur/**
+              filters:
+                - RewritePath=/SpringMVC/(?<s>.*), /$\{s}
+            - id: facture-service
+              uri: lb://facture-service
+              predicates:
+                - Path=/SpringMVC/facture/**,/SpringMVC/reglement/**
+              filters:
+                - RewritePath=/SpringMVC/(?<s>.*), /$\{s}
+            # The front's status chip polls /SpringMVC/actuator/health/readiness. Answered by the Gateway itself
+            # (forward: = handled inside the Gateway, here by its own actuator): "the API entry point is up".
+            # The target path is in the URI: for forward: routes the Gateway replaces the request path with it
+            # (ForwardPathFilter), before route filters such as RewritePath would run.
+            # No other /SpringMVC/actuator/** path is routed, so the services' actuators are not public.
+            - id: gateway-readiness
+              uri: forward:/actuator/health/readiness
+              predicates:
+                - Path=/SpringMVC/actuator/health/readiness
 
 management:
   endpoints:

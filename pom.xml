@@ -27,7 +27,10 @@
 		<module>config-server</module>
 		<module>eureka-server</module>
 		<module>gateway-service</module>
-		<module>achat-service</module>
+		<module>produit-service</module>
+		<module>fournisseur-service</module>
+		<module>operateur-service</module>
+		<module>facture-service</module>
 	</modules>
 
 	<properties>

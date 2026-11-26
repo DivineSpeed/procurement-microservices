@@ -1,0 +1,179 @@
+package tn.esprit.rh.facture.services;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import tn.esprit.rh.facture.clients.FournisseurClient;
+import tn.esprit.rh.facture.clients.OperateurClient;
+import tn.esprit.rh.facture.clients.ProduitClient;
+import tn.esprit.rh.facture.clients.dto.FournisseurDTO;
+import tn.esprit.rh.facture.clients.dto.OperateurDTO;
+import tn.esprit.rh.facture.clients.dto.ProduitDTO;
+import tn.esprit.rh.facture.entities.DetailFacture;
+import tn.esprit.rh.facture.entities.Facture;
+import tn.esprit.rh.facture.entities.Reglement;
+import tn.esprit.rh.facture.repositories.DetailFactureRepository;
+import tn.esprit.rh.facture.repositories.FactureRepository;
+
+import java.util.Arrays;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.HashSet;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.when;
+
+/**
+ * facture-service on a real database (H2) with the real repositories and services; only the three Feign clients
+ * are replaced by Mockito mocks (@MockitoBean), so no other service has to run.
+ */
+@DataJpaTest
+@Import({FactureServiceImpl.class, ReglementServiceImpl.class})
+@TestPropertySource(properties = {
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
+})
+class FactureServiceImplIntegrationTest {
+
+    @Autowired
+    private IFactureService factureService;
+    @Autowired
+    private IReglementService reglementService;
+    @Autowired
+    private FactureRepository factureRepository;
+    @Autowired
+    private DetailFactureRepository detailFactureRepository;
+    @Autowired
+    private TestEntityManager em;
+
+    @MockitoBean
+    private ProduitClient produitClient;
+    @MockitoBean
+    private FournisseurClient fournisseurClient;
+    @MockitoBean
+    private OperateurClient operateurClient;
+
+    private void flushAndClear() {
+        em.flush();
+        em.clear();
+    }
+
+    private static ProduitDTO produit(long id, float prix) {
+        ProduitDTO p = new ProduitDTO();
+        p.setIdProduit(id);
+        p.setPrix(prix);
+        return p;
+    }
+
+    private static DetailFacture ligne(Long produitId, int qte, Integer pourcentageRemise) {
+        DetailFacture d = new DetailFacture();
+        d.setProduitId(produitId);
+        d.setQteCommandee(qte);
+        d.setPourcentageRemise(pourcentageRemise);
+        return d;
+    }
+
+    private Facture factureDuFournisseur(long fournisseurId, float montant) {
+        Facture f = new Facture();
+        f.setFournisseurId(fournisseurId);
+        f.setMontantFacture(montant);
+        return factureService.addFacture(f);
+    }
+
+    private void fournisseurExists() {
+        when(fournisseurClient.retrieveFournisseur(anyLong())).thenAnswer(inv -> {
+            FournisseurDTO f = new FournisseurDTO();
+            f.setIdFournisseur(inv.getArgument(0));
+            return f;
+        });
+    }
+
+    @Test
+    void addFactureWithLinesStoresTheLinesAndTheComputedAmounts() {
+        when(produitClient.retrieveProduit(1L)).thenReturn(produit(1L, 45.5f));
+        when(produitClient.retrieveProduit(2L)).thenReturn(produit(2L, 120f));
+        Facture f = new Facture();
+        f.setDetailsFacture(new HashSet<>(Arrays.asList(ligne(1L, 2, 0), ligne(2L, 1, 10))));
+
+        Long id = factureService.addFacture(f).getIdFacture();
+        flushAndClear();
+
+        Facture reloaded = factureRepository.findById(id).orElseThrow(AssertionError::new);
+        // 2 x 45.5 = 91 ; 1 x 120 = 120, remise 10% = 12 -> 108 ; total 199, remise 12
+        assertEquals(199f, reloaded.getMontantFacture(), 0.001f);
+        assertEquals(12f, reloaded.getMontantRemise(), 0.001f);
+        assertEquals(2, reloaded.getDetailsFacture().size());
+        assertEquals(2, detailFactureRepository.count());
+        assertTrue(reloaded.getDetailsFacture().stream().allMatch(d -> d.getFacture().getIdFacture().equals(id)));
+        assertNotNull(reloaded.getDateCreationFacture());
+        assertFalse(reloaded.getArchivee());
+    }
+
+    @Test
+    void retrieveFactureReturnsNullWhenFactureDoesNotExist() {
+        assertNull(factureService.retrieveFacture(9999L));
+    }
+
+    @Test
+    void getFacturesByFournisseurReadsTheInvoicesStoredHere() {
+        fournisseurExists();
+        factureDuFournisseur(1L, 100f);
+        factureDuFournisseur(1L, 200f);
+        factureDuFournisseur(2L, 300f);
+        flushAndClear();
+
+        List<Facture> factures = factureService.getFacturesByFournisseur(1L);
+
+        assertEquals(2, factures.size());
+        assertTrue(factures.stream().allMatch(f -> f.getFournisseurId() == 1L));
+    }
+
+    @Test
+    void assignOperateurStoresTheOperateurIdInTheDatabase() {
+        Long id = factureService.addFacture(new Facture()).getIdFacture();
+        OperateurDTO o = new OperateurDTO();
+        o.setIdOperateur(5L);
+        when(operateurClient.retrieveOperateur(5L)).thenReturn(o);
+
+        factureService.assignOperateurToFacture(5L, id);
+        flushAndClear();
+
+        assertEquals(5L, factureRepository.findById(id).orElseThrow(AssertionError::new).getOperateurId());
+    }
+
+    @Test
+    void cancelFactureMarksFactureAsArchived() {
+        Long id = factureService.addFacture(new Facture()).getIdFacture();
+
+        factureService.cancelFacture(id);
+        flushAndClear();
+
+        assertTrue(factureService.retrieveFacture(id).getArchivee());
+    }
+
+    @Test
+    void pourcentageRecouvrementOnTheRealQueries() {
+        fournisseurExists();
+        Facture facture = factureDuFournisseur(1L, 1000f);
+        Reglement r = new Reglement();
+        r.setMontantPaye(250f);
+        r.setDateReglement(new Date());
+        r.setFacture(facture);
+        reglementService.addReglement(r);
+        flushAndClear();
+
+        Calendar cal = Calendar.getInstance();
+        cal.add(Calendar.DATE, -1);
+        Date yesterday = cal.getTime();
+        cal.add(Calendar.DATE, 2);
+        Date tomorrow = cal.getTime();
+
+        assertEquals(25f, factureService.pourcentageRecouvrement(yesterday, tomorrow), 0.01f);
+    }
+}

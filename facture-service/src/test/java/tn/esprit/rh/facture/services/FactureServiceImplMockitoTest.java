@@ -1,0 +1,357 @@
+package tn.esprit.rh.facture.services;
+
+import feign.FeignException;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import tn.esprit.rh.facture.clients.FournisseurClient;
+import tn.esprit.rh.facture.clients.OperateurClient;
+import tn.esprit.rh.facture.clients.ProduitClient;
+import tn.esprit.rh.facture.clients.dto.FournisseurDTO;
+import tn.esprit.rh.facture.clients.dto.OperateurDTO;
+import tn.esprit.rh.facture.clients.dto.ProduitDTO;
+import tn.esprit.rh.facture.entities.DetailFacture;
+import tn.esprit.rh.facture.entities.Facture;
+import tn.esprit.rh.facture.exceptions.BadRequestException;
+import tn.esprit.rh.facture.exceptions.NotFoundException;
+import tn.esprit.rh.facture.repositories.FactureRepository;
+
+import java.util.Arrays;
+import java.util.Date;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+/**
+ * FactureServiceImpl with its repository AND its three Feign clients mocked: no database, no other service running.
+ * The Feign mocks answer like the real clients: a DTO, or FeignException.NotFound when the remote service says 404.
+ */
+@ExtendWith(MockitoExtension.class)
+class FactureServiceImplMockitoTest {
+
+    @Mock
+    private FactureRepository factureRepository;
+    @Mock
+    private ReglementServiceImpl reglementService;
+    @Mock
+    private ProduitClient produitClient;
+    @Mock
+    private FournisseurClient fournisseurClient;
+    @Mock
+    private OperateurClient operateurClient;
+
+    @InjectMocks
+    private FactureServiceImpl factureService;
+
+    // ---------------------------------------------------------------
+    // Helpers
+    // ---------------------------------------------------------------
+
+    private static ProduitDTO produit(long id, float prix) {
+        ProduitDTO p = new ProduitDTO();
+        p.setIdProduit(id);
+        p.setLibelleProduit("Produit " + id);
+        p.setPrix(prix);
+        return p;
+    }
+
+    private static FournisseurDTO fournisseur(long id) {
+        FournisseurDTO f = new FournisseurDTO();
+        f.setIdFournisseur(id);
+        f.setLibelle("Fournisseur " + id);
+        return f;
+    }
+
+    private static OperateurDTO operateur(long id) {
+        OperateurDTO o = new OperateurDTO();
+        o.setIdOperateur(id);
+        o.setNom("Salhi");
+        o.setPrenom("Ahmed");
+        return o;
+    }
+
+    private static DetailFacture ligne(Long produitId, Integer qte, Integer pourcentageRemise) {
+        DetailFacture d = new DetailFacture();
+        d.setProduitId(produitId);
+        d.setQteCommandee(qte);
+        d.setPourcentageRemise(pourcentageRemise);
+        return d;
+    }
+
+    private static Facture factureAvec(DetailFacture... lignes) {
+        Facture f = new Facture();
+        f.setDetailsFacture(new HashSet<>(Arrays.asList(lignes)));
+        return f;
+    }
+
+    private void saveReturnsItsArgument() {
+        when(factureRepository.save(any(Facture.class))).thenAnswer(inv -> inv.getArgument(0));
+    }
+
+    // ---------------------------------------------------------------
+    // retrieve
+    // ---------------------------------------------------------------
+
+    @Test
+    void retrieveAllFacturesReturnsRepositoryResults() {
+        List<Facture> factures = Arrays.asList(new Facture(), new Facture());
+        when(factureRepository.findAll()).thenReturn(factures);
+
+        assertEquals(factures, factureService.retrieveAllFactures());
+        verify(factureRepository).findAll();
+    }
+
+    @Test
+    void retrieveFactureReturnsFoundFacture() {
+        Facture facture = new Facture();
+        when(factureRepository.findById(1L)).thenReturn(Optional.of(facture));
+
+        assertSame(facture, factureService.retrieveFacture(1L));
+    }
+
+    @Test
+    void retrieveFactureReturnsNullWhenFactureDoesNotExist() {
+        when(factureRepository.findById(1L)).thenReturn(Optional.empty());
+
+        assertNull(factureService.retrieveFacture(1L));
+    }
+
+    // ---------------------------------------------------------------
+    // addFacture: fournisseur check + line pricing through Feign
+    // ---------------------------------------------------------------
+
+    @Test
+    void addFactureWithoutLinesKeepsClientAmountsAndCallsNoOtherService() {
+        saveReturnsItsArgument();
+        Facture f = new Facture();
+        f.setIdFacture(7L);   // sent by the client: ignored, "add" always creates
+        f.setMontantFacture(100f);
+        f.setMontantRemise(10f);
+        f.setArchivee(true);
+
+        Facture saved = factureService.addFacture(f);
+
+        assertNull(saved.getIdFacture());
+        assertEquals(100f, saved.getMontantFacture(), 0.001f);
+        assertEquals(10f, saved.getMontantRemise(), 0.001f);
+        assertFalse(saved.getArchivee());
+        assertNotNull(saved.getDateCreationFacture());
+        assertNotNull(saved.getDateDerniereModificationFacture());
+        verifyNoInteractions(produitClient, fournisseurClient, operateurClient);
+    }
+
+    @Test
+    void addFactureChecksTheFournisseurThroughFeign() {
+        saveReturnsItsArgument();
+        when(fournisseurClient.retrieveFournisseur(3L)).thenReturn(fournisseur(3L));
+        Facture f = new Facture();
+        f.setFournisseurId(3L);
+
+        Facture saved = factureService.addFacture(f);
+
+        assertEquals(3L, saved.getFournisseurId());
+        verify(fournisseurClient).retrieveFournisseur(3L);
+    }
+
+    @Test
+    void addFactureFailsWith404WhenFournisseurIsUnknown() {
+        when(fournisseurClient.retrieveFournisseur(99L))
+                .thenThrow(FeignErrors.notFound("http://fournisseur-service/fournisseur/retrieve-fournisseur/99"));
+        Facture f = new Facture();
+        f.setFournisseurId(99L);
+
+        NotFoundException e = assertThrows(NotFoundException.class, () -> factureService.addFacture(f));
+
+        assertEquals("Fournisseur 99 not found", e.getMessage());
+        verify(factureRepository, never()).save(any());
+    }
+
+    @Test
+    void addFacturePricesEachLineFromProduitService() {
+        saveReturnsItsArgument();
+        when(produitClient.retrieveProduit(1L)).thenReturn(produit(1L, 10f));
+        when(produitClient.retrieveProduit(2L)).thenReturn(produit(2L, 5f));
+        DetailFacture l1 = ligne(1L, 3, 10);     // 3 x 10 = 30, remise 10% = 3, total 27
+        DetailFacture l2 = ligne(2L, 2, null);   // 2 x 5 = 10, no remise, total 10
+        Facture f = factureAvec(l1, l2);
+        f.setMontantFacture(999f);               // client amounts are replaced when lines are sent
+        f.setMontantRemise(999f);
+
+        Facture saved = factureService.addFacture(f);
+
+        assertEquals(27f, l1.getPrixTotalDetail(), 0.001f);
+        assertEquals(3f, l1.getMontantRemise(), 0.001f);
+        assertEquals(10f, l2.getPrixTotalDetail(), 0.001f);
+        assertEquals(0f, l2.getMontantRemise(), 0.001f);
+        assertEquals(0, l2.getPourcentageRemise());
+        assertEquals(37f, saved.getMontantFacture(), 0.001f);
+        assertEquals(3f, saved.getMontantRemise(), 0.001f);
+        assertSame(saved, l1.getFacture(), "each line points to its invoice (foreign key)");
+        assertSame(saved, l2.getFacture());
+        verify(produitClient).retrieveProduit(1L);
+        verify(produitClient).retrieveProduit(2L);
+    }
+
+    @Test
+    void addFactureFailsWith404WhenAProduitIsUnknown() {
+        when(produitClient.retrieveProduit(42L))
+                .thenThrow(FeignErrors.notFound("http://produit-service/produit/retrieve-produit/42"));
+        Facture f = factureAvec(ligne(42L, 1, 0));
+
+        NotFoundException e = assertThrows(NotFoundException.class, () -> factureService.addFacture(f));
+
+        assertEquals("Produit 42 not found", e.getMessage());
+        verify(factureRepository, never()).save(any());
+    }
+
+    @Test
+    void addFactureRejectsInvalidLinesBeforeAnyRemoteCall() {
+        Facture sansProduit = factureAvec(ligne(null, 1, 0));
+        Facture quantiteNulle = factureAvec(ligne(1L, 0, 0));
+        Facture remiseTropGrande = factureAvec(ligne(1L, 1, 150));
+
+        assertThrows(BadRequestException.class, () -> factureService.addFacture(sansProduit));
+        assertThrows(BadRequestException.class, () -> factureService.addFacture(quantiteNulle));
+        assertThrows(BadRequestException.class, () -> factureService.addFacture(remiseTropGrande));
+        verifyNoInteractions(produitClient);
+        verify(factureRepository, never()).save(any());
+    }
+
+    @Test
+    void otherRemoteErrorsPropagateUntilPhase4AddsResilience() {
+        when(produitClient.retrieveProduit(1L))
+                .thenThrow(FeignErrors.serviceUnavailable("http://produit-service/produit/retrieve-produit/1"));
+        Facture f = factureAvec(ligne(1L, 1, 0));
+
+        assertThrows(FeignException.ServiceUnavailable.class, () -> factureService.addFacture(f));
+        verify(factureRepository, never()).save(any());
+    }
+
+    // ---------------------------------------------------------------
+    // cancelFacture
+    // ---------------------------------------------------------------
+
+    @Test
+    void cancelFactureArchivesExistingFacture() {
+        Facture facture = new Facture();
+        facture.setArchivee(false);
+        when(factureRepository.findById(1L)).thenReturn(Optional.of(facture));
+
+        factureService.cancelFacture(1L);
+
+        assertTrue(facture.getArchivee());
+        assertNotNull(facture.getDateDerniereModificationFacture());
+        verify(factureRepository).save(facture);
+    }
+
+    @Test
+    void cancelFactureFailsWith404AndSavesNothingWhenUnknown() {
+        // The monolith saved a brand-new archived Facture here
+        when(factureRepository.findById(1L)).thenReturn(Optional.empty());
+
+        assertThrows(NotFoundException.class, () -> factureService.cancelFacture(1L));
+        verify(factureRepository, never()).save(any());
+    }
+
+    // ---------------------------------------------------------------
+    // assignOperateurToFacture
+    // ---------------------------------------------------------------
+
+    @Test
+    void assignOperateurStoresTheOperateurIdOnTheFacture() {
+        Facture facture = new Facture();
+        when(factureRepository.findById(2L)).thenReturn(Optional.of(facture));
+        when(operateurClient.retrieveOperateur(1L)).thenReturn(operateur(1L));
+
+        factureService.assignOperateurToFacture(1L, 2L);
+
+        assertEquals(1L, facture.getOperateurId());
+        verify(factureRepository).save(facture);
+    }
+
+    @Test
+    void assignOperateurFailsWith404WhenOperateurIsUnknown() {
+        when(factureRepository.findById(2L)).thenReturn(Optional.of(new Facture()));
+        when(operateurClient.retrieveOperateur(9L))
+                .thenThrow(FeignErrors.notFound("http://operateur-service/operateur/retrieve-operateur/9"));
+
+        NotFoundException e = assertThrows(NotFoundException.class, () -> factureService.assignOperateurToFacture(9L, 2L));
+
+        assertEquals("Operateur 9 not found", e.getMessage());
+        verify(factureRepository, never()).save(any());
+    }
+
+    @Test
+    void assignOperateurToUnknownFactureFailsWith404WithoutCallingOperateurService() {
+        when(factureRepository.findById(9L)).thenReturn(Optional.empty());
+
+        assertThrows(NotFoundException.class, () -> factureService.assignOperateurToFacture(1L, 9L));
+        verifyNoInteractions(operateurClient);
+    }
+
+    // ---------------------------------------------------------------
+    // getFacturesByFournisseur
+    // ---------------------------------------------------------------
+
+    @Test
+    void getFacturesByFournisseurChecksTheFournisseurThenReadsLocalInvoices() {
+        List<Facture> factures = Arrays.asList(new Facture(), new Facture());
+        when(fournisseurClient.retrieveFournisseur(1L)).thenReturn(fournisseur(1L));
+        when(factureRepository.findByFournisseurId(1L)).thenReturn(factures);
+
+        assertEquals(2, factureService.getFacturesByFournisseur(1L).size());
+        verify(fournisseurClient).retrieveFournisseur(1L);
+    }
+
+    @Test
+    void getFacturesByFournisseurFailsWith404WhenFournisseurIsUnknown() {
+        // The monolith threw NullPointerException here
+        when(fournisseurClient.retrieveFournisseur(42L))
+                .thenThrow(FeignErrors.notFound("http://fournisseur-service/fournisseur/retrieve-fournisseur/42"));
+
+        assertThrows(NotFoundException.class, () -> factureService.getFacturesByFournisseur(42L));
+        verify(factureRepository, never()).findByFournisseurId(any());
+    }
+
+    // ---------------------------------------------------------------
+    // pourcentageRecouvrement
+    // ---------------------------------------------------------------
+
+    @Test
+    void pourcentageRecouvrementComputesRatioOfRecouvrementOverFactures() {
+        Date start = new Date(0L);
+        Date end = new Date();
+        when(factureRepository.getTotalFacturesEntreDeuxDates(start, end)).thenReturn(200f);
+        when(reglementService.getChiffreAffaireEntreDeuxDate(start, end)).thenReturn(100f);
+
+        assertEquals(50f, factureService.pourcentageRecouvrement(start, end), 0.001f);
+    }
+
+    @Test
+    void pourcentageRecouvrementIsZeroWithoutFactures() {
+        // The monolith returned NaN (division by zero), which is not valid JSON
+        Date start = new Date(0L);
+        Date end = new Date();
+        when(factureRepository.getTotalFacturesEntreDeuxDates(start, end)).thenReturn(0f);
+        when(reglementService.getChiffreAffaireEntreDeuxDate(start, end)).thenReturn(0f);
+
+        assertEquals(0f, factureService.pourcentageRecouvrement(start, end), 0.001f);
+    }
+
+    @Test
+    void addFactureWithEmptyLineListBehavesLikeNoLines() {
+        saveReturnsItsArgument();
+        Facture f = new Facture();
+        f.setDetailsFacture(new HashSet<>());
+        f.setMontantFacture(50f);
+
+        assertEquals(50f, factureService.addFacture(f).getMontantFacture(), 0.001f);
+        verifyNoInteractions(produitClient);
+    }
+}

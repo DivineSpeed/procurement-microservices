@@ -12,4 +12,5 @@ Dockerfile*    text eol=lf
 ci/*.xml       text eol=lf
 toolchain/**/*.txt      text eol=lf
 toolchain/.env.example  text eol=lf
+.env.example            text eol=lf
 *.template              text eol=lf
