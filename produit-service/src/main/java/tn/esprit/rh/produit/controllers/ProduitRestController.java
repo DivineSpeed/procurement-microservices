@@ -30,9 +30,12 @@ public class ProduitRestController {
 	}
 
 	// http://localhost:8091/produit/retrieve-produit/8
+	// 404 when it does not exist (the monolith answered 200 with an empty body): facture-service relies on it
+	// through Feign to price invoice lines.
 	@GetMapping("/retrieve-produit/{produit-id}")
 	public ProduitDTO retrieveProduit(@PathVariable("produit-id") Long produitId) {
-		return ProduitMapper.toDTO(produitService.retrieveProduit(produitId));
+		return ProduitMapper.toDTO(RestPreconditions.requireFound(
+				produitService.retrieveProduit(produitId), "Produit", produitId));
 	}
 
 	// http://localhost:8091/produit/add-produit

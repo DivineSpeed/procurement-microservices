@@ -62,6 +62,15 @@ class ProduitControllersMockitoTest {
     }
 
     @Test
+    void retrieveProduitReturns404WhenItDoesNotExist() {
+        when(produitService.retrieveProduit(99L)).thenReturn(null);
+
+        ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> produitController.retrieveProduit(99L));
+
+        assertEquals(HttpStatus.NOT_FOUND, e.getStatusCode(), "facture-service (Feign) relies on this 404");
+    }
+
+    @Test
     void modifyProduitReturns404WhenProduitDoesNotExist() {
         when(produitService.retrieveProduit(42L)).thenReturn(null);
         ProduitDTO dto = new ProduitDTO(42L, "P", "X", 1f, null, null);
