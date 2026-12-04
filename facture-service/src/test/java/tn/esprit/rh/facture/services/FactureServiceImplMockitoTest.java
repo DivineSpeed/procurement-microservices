@@ -13,6 +13,7 @@ import tn.esprit.rh.facture.clients.dto.OperateurDTO;
 import tn.esprit.rh.facture.clients.dto.ProduitDTO;
 import tn.esprit.rh.facture.entities.DetailFacture;
 import tn.esprit.rh.facture.entities.Facture;
+import tn.esprit.rh.facture.entities.StatutFacture;
 import tn.esprit.rh.facture.exceptions.BadRequestException;
 import tn.esprit.rh.facture.exceptions.DependencyUnavailableException;
 import tn.esprit.rh.facture.exceptions.NotFoundException;
@@ -223,13 +224,118 @@ class FactureServiceImplMockitoTest {
         verify(factureRepository, never()).save(any());
     }
 
-    @Test
-    void unavailableDependencyGives503AndSavesNothingUntilTheFallbacksOf35() {
-        when(produitRemote.retrieveProduit(1L)).thenThrow(new DependencyUnavailableException("produit-service",
-                FeignErrors.serviceUnavailable("http://produit-service/produit/retrieve-produit/1")));
-        Facture f = factureAvec(ligne(1L, 1, 0));
+    // ---------------------------------------------------------------
+    // Fallback #35: invoice accepted EN_ATTENTE, completed later
+    // ---------------------------------------------------------------
 
-        assertThrows(DependencyUnavailableException.class, () -> factureService.addFacture(f));
+    private static DependencyUnavailableException unavailable(String service) {
+        return new DependencyUnavailableException(service,
+                FeignErrors.serviceUnavailable("http://" + service + "/x"));
+    }
+
+    @Test
+    void produitServiceUnavailableAcceptsTheInvoiceEnAttenteWithoutAmounts() {
+        saveReturnsItsArgument();
+        // lenient: the lines are a HashSet, line 2 may be priced first and the failure stops before line 1
+        lenient().when(produitRemote.retrieveProduit(1L)).thenReturn(produit(1L, 10f));
+        when(produitRemote.retrieveProduit(2L)).thenThrow(unavailable("produit-service"));
+        DetailFacture l1 = ligne(1L, 3, 0);
+        DetailFacture l2 = ligne(2L, 1, 0);
+        Facture f = factureAvec(l1, l2);
+
+        Facture saved = factureService.addFacture(f);
+
+        assertEquals(StatutFacture.EN_ATTENTE, saved.getStatut());
+        assertTrue(saved.getMotifStatut().contains("produit-service"));
+        assertEquals(0f, saved.getMontantFacture(), 0.001f, "never a partial or unverified amount");
+        assertEquals(0f, l1.getPrixTotalDetail(), 0.001f, "partial pricing discarded");
+        assertSame(saved, l2.getFacture(), "lines kept, to be priced later");
+        verify(factureRepository).save(f);
+    }
+
+    @Test
+    void fournisseurServiceUnavailableAcceptsTheInvoiceEnAttenteAndKeepsTheClientAmounts() {
+        saveReturnsItsArgument();
+        when(fournisseurRemote.retrieveFournisseur(3L)).thenThrow(unavailable("fournisseur-service"));
+        Facture f = new Facture();
+        f.setFournisseurId(3L);
+        f.setMontantFacture(500f);
+
+        Facture saved = factureService.addFacture(f);
+
+        assertEquals(StatutFacture.EN_ATTENTE, saved.getStatut());
+        assertEquals(500f, saved.getMontantFacture(), 0.001f, "no lines: the amounts are the client's");
+    }
+
+    @Test
+    void healthyDependenciesGiveAValidatedInvoice() {
+        saveReturnsItsArgument();
+        when(produitRemote.retrieveProduit(1L)).thenReturn(produit(1L, 10f));
+
+        Facture saved = factureService.addFacture(factureAvec(ligne(1L, 1, 0)));
+
+        assertEquals(StatutFacture.VALIDEE, saved.getStatut());
+        assertNull(saved.getMotifStatut());
+    }
+
+    @Test
+    void revalidationPricesThePendingInvoiceWhenTheDependencyIsBack() {
+        Facture f = factureAvec(ligne(1L, 2, 10));
+        f.setStatut(StatutFacture.EN_ATTENTE);
+        f.setMotifStatut("produit-service indisponible");
+        when(factureRepository.findById(5L)).thenReturn(Optional.of(f));
+        when(produitRemote.retrieveProduit(1L)).thenReturn(produit(1L, 10f));
+
+        assertEquals(StatutFacture.VALIDEE, factureService.revaliderFacture(5L));
+
+        assertEquals(18f, f.getMontantFacture(), 0.001f);   // 2 x 10 - 10 %
+        assertNull(f.getMotifStatut());
+        verify(factureRepository).save(f);
+    }
+
+    @Test
+    void revalidationRejectsThePendingInvoiceWhenAReferenceDoesNotExist() {
+        Facture f = factureAvec(ligne(42L, 1, 0));
+        f.setStatut(StatutFacture.EN_ATTENTE);
+        when(factureRepository.findById(5L)).thenReturn(Optional.of(f));
+        when(produitRemote.retrieveProduit(42L))
+                .thenThrow(FeignErrors.notFound("http://produit-service/produit/retrieve-produit/42"));
+
+        assertEquals(StatutFacture.REJETEE, factureService.revaliderFacture(5L));
+
+        assertEquals("Produit 42 not found", f.getMotifStatut());
+        verify(factureRepository).save(f);
+    }
+
+    @Test
+    void revalidationLeavesThePendingInvoiceUnchangedWhileTheDependencyIsStillDown() {
+        Facture f = factureAvec(ligne(1L, 1, 0));
+        f.setStatut(StatutFacture.EN_ATTENTE);
+        when(factureRepository.findById(5L)).thenReturn(Optional.of(f));
+        when(produitRemote.retrieveProduit(1L)).thenThrow(unavailable("produit-service"));
+
+        assertThrows(DependencyUnavailableException.class, () -> factureService.revaliderFacture(5L));
+
+        assertEquals(StatutFacture.EN_ATTENTE, f.getStatut());
+        verify(factureRepository, never()).save(any());
+    }
+
+    @Test
+    void revalidationIgnoresAnInvoiceThatIsNoLongerPending() {
+        Facture f = new Facture();   // no statut stored = created before #35 = VALIDEE
+        when(factureRepository.findById(5L)).thenReturn(Optional.of(f));
+
+        assertEquals(StatutFacture.VALIDEE, factureService.revaliderFacture(5L));
+        verifyNoInteractions(produitRemote, fournisseurRemote);
+        verify(factureRepository, never()).save(any());
+    }
+
+    @Test
+    void assignOperateurKeepsA503WhenOperateurServiceIsUnavailable() {
+        when(factureRepository.findById(2L)).thenReturn(Optional.of(new Facture()));
+        when(operateurRemote.retrieveOperateur(1L)).thenThrow(unavailable("operateur-service"));
+
+        assertThrows(DependencyUnavailableException.class, () -> factureService.assignOperateurToFacture(1L, 2L));
         verify(factureRepository, never()).save(any());
     }
 
@@ -305,8 +411,22 @@ class FactureServiceImplMockitoTest {
         when(fournisseurRemote.retrieveFournisseur(1L)).thenReturn(fournisseur(1L));
         when(factureRepository.findByFournisseurId(1L)).thenReturn(factures);
 
-        assertEquals(2, factureService.getFacturesByFournisseur(1L).size());
+        FacturesDuFournisseur result = factureService.getFacturesByFournisseur(1L);
+
+        assertEquals(2, result.factures().size());
+        assertTrue(result.fournisseurVerifie());
         verify(fournisseurRemote).retrieveFournisseur(1L);
+    }
+
+    @Test
+    void getFacturesByFournisseurServesLocalInvoicesUnverifiedWhenFournisseurServiceIsUnavailable() {
+        when(fournisseurRemote.retrieveFournisseur(1L)).thenThrow(unavailable("fournisseur-service"));
+        when(factureRepository.findByFournisseurId(1L)).thenReturn(Arrays.asList(new Facture(), new Facture()));
+
+        FacturesDuFournisseur result = factureService.getFacturesByFournisseur(1L);
+
+        assertEquals(2, result.factures().size(), "degraded read: the local data is still served");
+        assertFalse(result.fournisseurVerifie());
     }
 
     @Test
