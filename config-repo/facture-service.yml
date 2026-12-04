@@ -18,6 +18,18 @@ spring:
     hibernate:
       ddl-auto: update
   cloud:
+    # #47, Spring Cloud LoadBalancer in health-check mode for the Feign clients (same settings as the Gateway): only
+    # instances whose liveness answers within 5 s are offered to the round robin. In a blocking (servlet) service
+    # this mode needs a RestTemplate or RestClient BEAN to run the checks (@ConditionalOnBean, checked in
+    # spring-cloud-loadbalancer 4.3.3): LoadBalancerHealthCheckConfig provides one with short timeouts.
+    loadbalancer:
+      configurations: health-check
+      health-check:
+        interval: 5s
+        path:
+          default: /actuator/health/liveness
+        refetch-instances: true
+        refetch-instances-interval: 5s
     openfeign:
       client:
         config:
