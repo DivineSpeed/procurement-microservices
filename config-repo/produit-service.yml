@@ -35,6 +35,8 @@ management:
         include: health,info,prometheus,refresh,ratelimiters,ratelimiterevents
   endpoint:
     health:
+      # components (db, diskSpace...) visible: "database unreachable" shows as db DOWN (#38), as in facture-service
+      show-details: always
       group:
         readiness:
           include: readinessState,db
