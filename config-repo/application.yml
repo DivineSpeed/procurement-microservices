@@ -7,9 +7,16 @@ eureka:
   client:
     service-url:
       defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+    # #47: callers re-read the registry every 5 s (default 30 s)
+    registry-fetch-interval-seconds: 5
   instance:
     # Register the IP instead of the Windows host name (resolvable from containers and other machines)
     prefer-ip-address: true
+    # #47, faster discovery for the local demo (defaults 30 s / 90 s): heartbeat every 5 s, an instance that stops
+    # sending them is dropped after 15 s (the Eureka server evicts every 5 s, self-preservation off). In production
+    # the defaults are kept: fewer heartbeats, more tolerance to network glitches.
+    lease-renewal-interval-in-seconds: 5
+    lease-expiration-duration-in-seconds: 15
 
 # Database connection pool (#38, scenario "database unreachable"): fail fast. Hikari's default connection-timeout is
 # 30 s: with MySQL down, every request would hang 30 s before its error. 3 s: a clear error quickly, and the pool

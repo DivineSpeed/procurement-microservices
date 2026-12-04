@@ -2,7 +2,10 @@
 # Own database produit_db, own user "produit" (rights on produit_db only). The password is NOT here: only the
 # placeholder ${PRODUIT_DB_PASSWORD}, resolved by the service from its environment (.env).
 server:
-  port: 8091
+  # 8091 by default; SERVER_PORT (environment) for another instance (#45: 2nd instance on 8191, load balancing).
+  # A placeholder resolved by the service itself: works whatever the precedence between this remote file and the
+  # local environment (same idea as the DB password)
+  port: ${SERVER_PORT:8091}
   tomcat:
     mbeanregistry:
       enabled: true
