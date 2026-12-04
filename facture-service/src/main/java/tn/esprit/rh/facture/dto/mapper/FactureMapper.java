@@ -26,6 +26,8 @@ public class FactureMapper {
         dto.setArchivee(facture.getArchivee());
         dto.setFournisseurId(facture.getFournisseurId());
         dto.setOperateurId(facture.getOperateurId());
+        dto.setStatut(facture.getStatut());
+        dto.setMotifStatut(facture.getMotifStatut());
         if (facture.getDetailsFacture() != null) {
             List<DetailFactureDTO> lignes = facture.getDetailsFacture().stream()
                     .map(FactureMapper::lineToDTO)
@@ -38,7 +40,10 @@ public class FactureMapper {
         return dto;
     }
 
-    /** Dates and archivee are not copied: the server sets them on create. Line amounts are computed by the server. */
+    /**
+     * Dates, archivee and statut are not copied: the server sets them on create. Line amounts are computed by the
+     * server.
+     */
     public static Facture toEntity(FactureDTO dto) {
         if (dto == null) return null;
         Facture facture = new Facture();

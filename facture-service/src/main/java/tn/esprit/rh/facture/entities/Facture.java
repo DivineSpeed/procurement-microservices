@@ -6,6 +6,8 @@ import java.util.HashSet;
 import java.util.Set;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -43,10 +45,22 @@ public class Facture implements Serializable {
 	private Long fournisseurId;
 	/** operateur-service's Operateur id (was Operateur.factures + join table), checked through Feign. */
 	private Long operateurId;
+	/**
+	 * VALIDEE / EN_ATTENTE / REJETEE (see StatutFacture). Stored as text. Rows created before #35 have no value:
+	 * getStatut() reports them as VALIDEE (they were all checked and priced synchronously).
+	 */
+	@Enumerated(EnumType.STRING)
+	private StatutFacture statut;
+	/** Why the invoice is EN_ATTENTE or REJETEE (null when VALIDEE). */
+	private String motifStatut;
 	/** Invoice lines, saved with the invoice. */
 	@OneToMany(mappedBy = "facture", cascade = CascadeType.ALL)
 	private Set<DetailFacture> detailsFacture = new HashSet<>();
 	@OneToMany(mappedBy = "facture")
 	@JsonIgnore
 	private Set<Reglement> reglements;
+
+	public StatutFacture getStatut() {
+		return statut == null ? StatutFacture.VALIDEE : statut;
+	}
 }

@@ -16,6 +16,8 @@ import tn.esprit.rh.facture.clients.dto.ProduitDTO;
 import tn.esprit.rh.facture.entities.DetailFacture;
 import tn.esprit.rh.facture.entities.Facture;
 import tn.esprit.rh.facture.entities.Reglement;
+import tn.esprit.rh.facture.entities.StatutFacture;
+import tn.esprit.rh.facture.exceptions.DependencyUnavailableException;
 import tn.esprit.rh.facture.repositories.DetailFactureRepository;
 import tn.esprit.rh.facture.repositories.FactureRepository;
 
@@ -27,6 +29,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 /**
@@ -128,10 +131,36 @@ class FactureServiceImplIntegrationTest {
         factureDuFournisseur(2L, 300f);
         flushAndClear();
 
-        List<Facture> factures = factureService.getFacturesByFournisseur(1L);
+        List<Facture> factures = factureService.getFacturesByFournisseur(1L).factures();
 
         assertEquals(2, factures.size());
         assertTrue(factures.stream().allMatch(f -> f.getFournisseurId() == 1L));
+    }
+
+    @Test
+    void pendingInvoiceIsStoredWithItsLinesThenCompletedInTheDatabase() {
+        // produit-service down at creation time
+        when(produitRemote.retrieveProduit(1L)).thenThrow(new DependencyUnavailableException("produit-service", null));
+        Facture f = new Facture();
+        f.setDetailsFacture(new HashSet<>(Arrays.asList(ligne(1L, 2, 0))));
+        Long id = factureService.addFacture(f).getIdFacture();
+        flushAndClear();
+
+        Facture pending = factureRepository.findById(id).orElseThrow(AssertionError::new);
+        assertEquals(StatutFacture.EN_ATTENTE, pending.getStatut());
+        assertEquals(1, pending.getDetailsFacture().size(), "the lines are kept for later");
+        assertEquals(List.of(id), factureService.idsFacturesEnAttente());
+        flushAndClear();
+
+        // produit-service back: the job's call completes it (doReturn: when(...) would call the throwing stub)
+        doReturn(produit(1L, 45.5f)).when(produitRemote).retrieveProduit(1L);
+        assertEquals(StatutFacture.VALIDEE, factureService.revaliderFacture(id));
+        flushAndClear();
+
+        Facture done = factureRepository.findById(id).orElseThrow(AssertionError::new);
+        assertEquals(StatutFacture.VALIDEE, done.getStatut());
+        assertEquals(91f, done.getMontantFacture(), 0.001f);
+        assertTrue(factureService.idsFacturesEnAttente().isEmpty());
     }
 
     @Test

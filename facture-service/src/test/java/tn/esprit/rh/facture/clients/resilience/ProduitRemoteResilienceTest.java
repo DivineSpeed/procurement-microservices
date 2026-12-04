@@ -42,7 +42,9 @@ import static org.junit.jupiter.api.Assertions.*;
 		"spring.cloud.openfeign.client.config.default.read-timeout=1000",
 		// normally from config-repo/application.yml (shared file, not imported here): the readiness group of
 		// facture-service.yml includes "readinessState", which only exists when the probes are enabled
-		"management.endpoint.health.probes.enabled=true"
+		"management.endpoint.health.probes.enabled=true",
+		// no background re-validation job: only the test's own calls may reach WireMock (requests are counted)
+		"facture.revalidation.enabled=false"
 })
 @AutoConfigureWireMock(port = 0)
 class ProduitRemoteResilienceTest {

@@ -76,6 +76,13 @@ resilience4j:
       operateurService:
         base-config: default
 
+# Fallback of invoice creation (#35): invoices accepted EN_ATTENTE while a dependency was down are re-validated
+# by FactureRevalidationJob every interval-ms (first run interval-ms after startup)
+facture:
+  revalidation:
+    enabled: true
+    interval-ms: 30000
+
 logging:
   level:
     root: INFO
