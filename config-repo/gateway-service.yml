@@ -5,9 +5,49 @@ server:
 
 spring:
   cloud:
+    # #47, Spring Cloud LoadBalancer in health-check mode: every 5 s each instance's liveness is checked and only
+    # the live ones are offered to the round robin (a killed instance leaves the rotation within ~5-10 s, before
+    # Eureka drops it). Liveness, not /actuator/health: health includes the DB, which both instances share; a DB
+    # outage must not empty the list (that case is the circuit breaker's / fallback's job, #38 scenario 5).
+    loadbalancer:
+      configurations: health-check
+      health-check:
+        interval: 5s
+        path:
+          default: /actuator/health/liveness
+        # the discovery delegate emits the list once: re-read it every 5 s, or a new instance would never appear
+        refetch-instances: true
+        refetch-instances-interval: 5s
     gateway:
       server:
         webflux:
+          # #47: the HTTP client towards the services. Connect timeout 1 s (Netty's default is 30 s: on Windows a
+          # dead instance's address drops packets, every request to it would hang); answer within 10 s (the
+          # Chaos Monkey latency is 6-6.5 s and must still go through).
+          httpclient:
+            connect-timeout: 1000
+            response-timeout: 10s
+          # #47, applied to every route: if the chosen instance cannot be reached, try again (the load balancer
+          # picks the next instance). Only GET (idempotent) and only "could not reach it" failures: connection
+          # errors (IOException) and 502/503/504. NOT 5xx in general: a 500 is an answer, retrying it multiplies
+          # the load (e.g. the DB outage of #38 would take 3 x 3 s); NOT the response timeout: a slow instance gets
+          # slower if we resend (same rule as facture-service's Retry).
+          # series: the filter's default is SERVER_ERROR (every 5xx). INFORMATIONAL (1xx) is never a final answer,
+          # so no whole series is retried, only the statuses listed (an empty value would be ignored by the binder
+          # and leave the default). Proven by GatewayRetryTest: a 500 reaches the instance once.
+          default-filters:
+            - name: Retry
+              args:
+                retries: 2
+                methods: GET
+                series: INFORMATIONAL
+                statuses: BAD_GATEWAY,SERVICE_UNAVAILABLE,GATEWAY_TIMEOUT
+                exceptions: java.io.IOException
+                backoff:
+                  firstBackoff: 50ms
+                  maxBackoff: 200ms
+                  factor: 2
+                  basedOnPreviousValue: false
           # One route per microservice. The Angular front calls /SpringMVC/<resource>/... (the monolith's context
           # path): the Gateway owns that public prefix and removes it (RewritePath), the services have none.
           #   /SpringMVC/produit/retrieve-all-produits -> lb://produit-service/produit/retrieve-all-produits
