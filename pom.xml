@@ -40,6 +40,8 @@
 		<!-- Not managed by Spring Boot: pinned so the build does not silently pick up new releases -->
 		<springdoc-openapi.version>2.8.17</springdoc-openapi.version>
 		<micrometer-jvm-extras.version>0.3.0</micrometer-jvm-extras.version>
+		<!-- Chaos Monkey for Spring Boot: 3.3.x is the Boot 3.5 line (built with Boot 3.5.10); 4.x is for Boot 4 -->
+		<chaos-monkey.version>3.3.0</chaos-monkey.version>
 		<jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
 		<sonar-maven-plugin.version>5.8.0.7211</sonar-maven-plugin.version>
 		<!-- Overrides Boot's managed Lombok version; used by the dependency and the annotation processor -->
@@ -68,6 +70,12 @@
 				<groupId>io.github.mweirauch</groupId>
 				<artifactId>micrometer-jvm-extras</artifactId>
 				<version>${micrometer-jvm-extras.version}</version>
+			</dependency>
+			<!-- Fault injection (latency, exceptions) for the failure scenarios; active only with the chaos-monkey profile -->
+			<dependency>
+				<groupId>de.codecentric</groupId>
+				<artifactId>chaos-monkey-spring-boot</artifactId>
+				<version>${chaos-monkey.version}</version>
 			</dependency>
 		</dependencies>
 	</dependencyManagement>

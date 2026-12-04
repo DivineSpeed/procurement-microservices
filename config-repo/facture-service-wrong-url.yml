@@ -1,0 +1,17 @@
+# facture-service, profile "wrong-url" only (#37, failure scenario "wrong URL"): a misconfigured address for
+# produit-service, as after a bad deployment. Served by the Config Server ONLY when facture-service starts with this
+# profile (start-stack.ps1 -Only facture-service -Profiles wrong-url); merged over facture-service.yml.
+#
+# Why a profile + restart and not /actuator/refresh: OpenFeign chooses the client type ONCE, at startup (checked in
+# FeignClientFactoryBean.getTarget): without a url it builds the Eureka load-balanced client, and a url added later
+# by a refresh is never used. Keeping Eureka discovery + load balancing (Phase 5) matters more than a live switch.
+#
+# Expected: nothing listens on 8099 -> connection refused -> retried 3 times -> circuit OPEN -> invoices accepted
+# EN_ATTENTE (fallback #35); restarted without the profile -> the job completes them.
+spring:
+  cloud:
+    openfeign:
+      client:
+        config:
+          produit-service:
+            url: http://localhost:8099

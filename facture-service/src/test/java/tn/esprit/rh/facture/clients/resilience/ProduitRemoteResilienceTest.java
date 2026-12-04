@@ -3,6 +3,7 @@ package tn.esprit.rh.facture.clients.resilience;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.http.Fault;
 import feign.FeignException;
+import feign.RetryableException;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
@@ -13,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cloud.contract.wiremock.AutoConfigureWireMock;
 import tn.esprit.rh.facture.clients.dto.ProduitDTO;
 import tn.esprit.rh.facture.exceptions.DependencyUnavailableException;
+import tn.esprit.rh.facture.exceptions.IncorrectResponseException;
 
 import java.net.SocketTimeoutException;
 
@@ -136,6 +138,49 @@ class ProduitRemoteResilienceTest {
 
 		assertInstanceOf(SocketTimeoutException.class, e.getCause().getCause(), "read timeout (Feign wraps it)");
 		assertRequests(1);   // retrying a slow service would only add load to it
+	}
+
+	private static void produitServiceAnswersBody(String json) {
+		stubFor(get(urlEqualTo(PATH)).willReturn(aResponse().withStatus(200)
+				.withHeader("Content-Type", "application/json").withBody(json)));
+	}
+
+	/** #37 "incorrect response": a 200 without a usable price must not price an invoice. */
+	@Test
+	void missingPriceIsAnIncorrectResponseCountedAsAFailureAndNotRetried() {
+		produitServiceAnswersBody("{\"idProduit\":1,\"libelleProduit\":\"Clavier\"}");
+
+		DependencyUnavailableException e = assertThrows(DependencyUnavailableException.class,
+				() -> produitRemote.retrieveProduit(1L));
+
+		assertInstanceOf(IncorrectResponseException.class, e.getCause());
+		assertRequests(1);   // the same request would get the same wrong answer
+		assertEquals(1, circuit.getMetrics().getNumberOfFailedCalls());
+	}
+
+	@Test
+	void anotherProduitThanTheOneAskedForIsAnIncorrectResponse() {
+		produitServiceAnswersBody("{\"idProduit\":2,\"libelleProduit\":\"Souris\",\"prix\":12.5}");
+
+		DependencyUnavailableException e = assertThrows(DependencyUnavailableException.class,
+				() -> produitRemote.retrieveProduit(1L));
+
+		assertInstanceOf(IncorrectResponseException.class, e.getCause());
+		assertRequests(1);
+	}
+
+	@Test
+	void malformedJsonIsAFailureAndNotRetried() {
+		produitServiceAnswersBody("{\"idProduit\": 1, \"prix\": ");   // truncated body
+
+		DependencyUnavailableException e = assertThrows(DependencyUnavailableException.class,
+				() -> produitRemote.retrieveProduit(1L));
+
+		// Feign wraps a decoder RuntimeException into DecodeException (an IOException would give FeignException)
+		assertInstanceOf(FeignException.class, e.getCause());
+		assertFalse(e.getCause() instanceof RetryableException, "not a connection problem");
+		assertRequests(1);
+		assertEquals(1, circuit.getMetrics().getNumberOfFailedCalls());
 	}
 
 	@Test
