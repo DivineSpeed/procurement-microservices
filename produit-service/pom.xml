@@ -74,6 +74,30 @@
 			<groupId>org.springdoc</groupId>
 			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
 		</dependency>
+		<!-- Resilience4j Rate Limiter (#36) on this service's own API; version 2.2.0 managed by the Spring Cloud BOM,
+		     as in facture-service. The @RateLimiter annotation is applied by Spring AOP proxies, hence the aop starter. -->
+		<dependency>
+			<groupId>io.github.resilience4j</groupId>
+			<artifactId>resilience4j-spring-boot3</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-aop</artifactId>
+		</dependency>
+		<!-- Chaos Monkey (#37): injects latency / exceptions into the REST controllers, switched at runtime through
+		     /actuator/chaosmonkey. Inert unless the "chaos-monkey" profile is active (its own condition).
+		     jcl-over-slf4j excluded: Spring already provides commons-logging (spring-jcl); two copies of the same
+		     classes on the classpath, and this service logs with Log4j2. -->
+		<dependency>
+			<groupId>de.codecentric</groupId>
+			<artifactId>chaos-monkey-spring-boot</artifactId>
+			<exclusions>
+				<exclusion>
+					<groupId>org.slf4j</groupId>
+					<artifactId>jcl-over-slf4j</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
 
 		<dependency>
 			<groupId>com.mysql</groupId>

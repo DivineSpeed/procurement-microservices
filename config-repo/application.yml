@@ -11,6 +11,14 @@ eureka:
     # Register the IP instead of the Windows host name (resolvable from containers and other machines)
     prefer-ip-address: true
 
+# Database connection pool (#38, scenario "database unreachable"): fail fast. Hikari's default connection-timeout is
+# 30 s: with MySQL down, every request would hang 30 s before its error. 3 s: a clear error quickly, and the pool
+# reconnects by itself when MySQL is back (no service restart). Ignored by the services without a datasource.
+spring:
+  datasource:
+    hikari:
+      connection-timeout: 3000
+
 # Actuator endpoints common to all services ("refresh": reload @RefreshScope beans after a config change)
 management:
   endpoints:

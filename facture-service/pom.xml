@@ -82,6 +82,25 @@
 			<groupId>org.springframework.cloud</groupId>
 			<artifactId>spring-cloud-starter-openfeign</artifactId>
 		</dependency>
+		<!-- Feign's HTTP transport: Apache HttpClient 5 (connection pool) instead of the JDK HttpURLConnection, which
+		     silently re-sends a failed GET once: a hidden 2nd retry layer under Resilience4j that doubled the
+		     requests to a failing service (seen in ProduitRemoteResilienceTest). Its own retries are disabled in
+		     FeignConfig, so Resilience4j is the only retry layer. Version from the Feign BOM (Spring Cloud). -->
+		<dependency>
+			<groupId>io.github.openfeign</groupId>
+			<artifactId>feign-hc5</artifactId>
+		</dependency>
+		<!-- Resilience4j (Retry, Circuit Breaker) with annotations; version 2.2.0 managed by the Spring Cloud BOM
+		     (spring-cloud-circuitbreaker-dependencies imports resilience4j-bom). The annotations are applied by
+		     Spring AOP proxies, hence the aop starter. -->
+		<dependency>
+			<groupId>io.github.resilience4j</groupId>
+			<artifactId>resilience4j-spring-boot3</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-aop</artifactId>
+		</dependency>
 
 		<dependency>
 			<groupId>com.mysql</groupId>
@@ -101,6 +120,12 @@
 		<dependency>
 			<groupId>com.h2database</groupId>
 			<artifactId>h2</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<!-- WireMock (simulated produit-service in the resilience tests), version from the Spring Cloud BOM -->
+		<dependency>
+			<groupId>org.springframework.cloud</groupId>
+			<artifactId>spring-cloud-contract-wiremock</artifactId>
 			<scope>test</scope>
 		</dependency>
 	</dependencies>
