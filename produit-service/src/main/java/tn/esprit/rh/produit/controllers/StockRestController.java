@@ -1,6 +1,7 @@
 package tn.esprit.rh.produit.controllers;
 
 
+import io.github.resilience4j.ratelimiter.annotation.RateLimiter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -13,6 +14,8 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 @RestController
+// same Rate Limiter as the produit endpoints: one limit for the whole service (#36)
+@RateLimiter(name = TooManyRequestsHandler.INSTANCE)
 @Tag(name = "Gestion des stocks")
 @RequestMapping("/stock")
 public class StockRestController {
