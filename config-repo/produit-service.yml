@@ -28,11 +28,37 @@ springdoc:
   packages-to-scan: tn.esprit.rh.produit.controllers
 
 management:
+  endpoints:
+    web:
+      exposure:
+        # shared list (application.yml) + the Rate Limiter endpoints: available permits, refused calls
+        include: health,info,prometheus,refresh,ratelimiters,ratelimiterevents
   endpoint:
     health:
       group:
         readiness:
           include: readinessState,db
+
+# Rate Limiter (#36, brief: "Rate Limiter ... product-service.yml"): protects produit-service itself, whoever the
+# caller is (Gateway/front, facture-service). ONE limit for the whole business API (produit, stock, categorie
+# controllers): the capacity being protected is this service's (one DB pool), not one endpoint's.
+# Over the limit: 429 Too Many Requests + Retry-After (TooManyRequestsHandler); facture-service retries a 429.
+resilience4j:
+  ratelimiter:
+    configs:
+      default:
+        # 5 requests per 1 s period; the permits are refilled at the start of each period
+        limit-for-period: 5
+        limit-refresh-period: 1s
+        # no waiting for a permit: refuse at once (a waiting request would hold a Tomcat thread)
+        timeout-duration: 0
+    instances:
+      produitApi:
+        base-config: default
+        # accepted/refused calls kept for /actuator/ratelimiterevents (off by default for rate limiters; read from
+        # the instance, not from the base config)
+        subscribe-for-events: true
+        event-consumer-buffer-size: 50
 
 # Demo of a live configuration change (ConfigDemoController, @RefreshScope): GET /SpringMVC/config/message
 # through the Gateway, change the value here, POST http://localhost:8091/actuator/refresh, GET again -> new value
