@@ -1,12 +1,15 @@
 package tn.esprit.rh.produit.controllers;
 
+import de.codecentric.spring.boot.chaos.monkey.configuration.ChaosMonkeySettings;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -57,5 +60,11 @@ class RateLimiterBurstTest {
 		// outside the business API (config demo, actuator): not limited
 		mvc.perform(get("/config/message")).andExpect(status().isOk());
 		mvc.perform(get("/actuator/health")).andExpect(status().isOk());
+	}
+
+	/** #37: Chaos Monkey is on the classpath but inert without its "chaos-monkey" profile (this context has none). */
+	@Test
+	void chaosMonkeyIsInertWithoutItsProfile(@Autowired ApplicationContext context) {
+		assertEquals(0, context.getBeanNamesForType(ChaosMonkeySettings.class).length);
 	}
 }

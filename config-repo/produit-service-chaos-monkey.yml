@@ -1,0 +1,35 @@
+# produit-service, profile "chaos-monkey" only (#37): fault injection for the failure scenarios.
+# Served by the Config Server ONLY when produit-service starts with this profile
+# (start-stack.ps1 -Only produit-service -Profiles chaos-monkey); merged over produit-service.yml.
+# Without the profile, Chaos Monkey is inert (its own condition) and none of this exists.
+chaos:
+  monkey:
+    # armed, but every assault is off: nothing happens until one is switched on at runtime
+    #   POST http://localhost:8091/actuator/chaosmonkey/assaults  {"latencyActive":true}  or  {"exceptionsActive":true}
+    enabled: true
+    watcher:
+      # attacks the REST controllers (produit, stock, categorie, config demo); not services, repositories, actuator
+      rest-controller: true
+    assaults:
+      # 1 = every watched call is attacked (n = 1 call in n): a clear, repeatable demo
+      level: 1
+      # brief: latency > 5 s. 6-6.5 s: beyond facture-service's 3 s read timeout and its 2 s "slow call" threshold
+      latency-active: false
+      latency-range-start: 6000
+      latency-range-end: 6500
+      # a RuntimeException thrown in the controller -> produit-service answers 500 (a broken dependency)
+      exceptions-active: false
+      kill-application-active: false
+      memory-active: false
+      cpu-active: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # produit-service.yml's list + Chaos Monkey's endpoint (actuators are not routed by the Gateway: port 8091 only)
+        include: health,info,prometheus,refresh,ratelimiters,ratelimiterevents,chaosmonkey
+  endpoint:
+    chaosmonkey:
+      # Boot 3.4+ endpoint access model (Chaos Monkey's endpoint defaults to "none")
+      access: unrestricted

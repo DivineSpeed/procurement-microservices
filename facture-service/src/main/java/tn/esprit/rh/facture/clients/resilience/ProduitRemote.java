@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 import tn.esprit.rh.facture.clients.ProduitClient;
 import tn.esprit.rh.facture.clients.dto.ProduitDTO;
 import tn.esprit.rh.facture.exceptions.DependencyUnavailableException;
+import tn.esprit.rh.facture.exceptions.IncorrectResponseException;
 
 /**
  * The resilient way to call produit-service: the Feign client wrapped in Resilience4j.
@@ -34,7 +35,25 @@ public class ProduitRemote {
 	@Retry(name = INSTANCE, fallbackMethod = "retrieveProduitFallback")
 	@CircuitBreaker(name = INSTANCE)
 	public ProduitDTO retrieveProduit(Long produitId) {
-		return client.retrieveProduit(produitId);
+		return requireUsable(client.retrieveProduit(produitId), produitId);
+	}
+
+	/**
+	 * #37, "incorrect response": a 200 is not enough, the answer must be usable to price a line. Checked here, inside
+	 * the Circuit Breaker, so a dependency that keeps answering nonsense is counted as failing (see
+	 * IncorrectResponseException). A missing price arrives as 0 (primitive float), hence one "<= 0" check for both.
+	 */
+	private static ProduitDTO requireUsable(ProduitDTO produit, Long produitId) {
+		if (produit == null) {
+			throw new IncorrectResponseException(SERVICE, "empty body for produit id=" + produitId);
+		}
+		if (!produitId.equals(produit.getIdProduit())) {
+			throw new IncorrectResponseException(SERVICE, "asked for produit id=" + produitId + ", got id=" + produit.getIdProduit());
+		}
+		if (!(produit.getPrix() > 0)) {   // also catches NaN
+			throw new IncorrectResponseException(SERVICE, "produit id=" + produitId + " has no valid price (" + produit.getPrix() + ")");
+		}
+		return produit;
 	}
 
 	/** 404: the produit does not exist; not a failure of produit-service, passed on unchanged (-> our 404). */
@@ -42,7 +61,7 @@ public class ProduitRemote {
 		throw e;
 	}
 
-	/** Anything else (down, timeout, 5xx, circuit open), after the retries: produit-service is unavailable. */
+	/** Anything else (down, timeout, 5xx, incorrect response, circuit open), after the retries: produit-service is unavailable. */
 	ProduitDTO retrieveProduitFallback(Long produitId, Throwable t) {
 		log.warn("{} unavailable for produit id={}: {}", SERVICE, produitId, t.toString());
 		throw new DependencyUnavailableException(SERVICE, t);
