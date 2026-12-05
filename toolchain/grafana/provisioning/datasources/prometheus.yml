@@ -9,6 +9,10 @@ datasources:
     isDefault: true
     editable: false
     jsonData:
+      # #54: our alert rules are Grafana-managed (provisioning/alerting/alerting.yml); Prometheus has none. Without this,
+      # the Alert rules page asks the datasource for Prometheus-side rules every 30 s (/api/v1/rules, /buildinfo),
+      # which Grafana 12 refuses: "plugin route is not covered by RBAC ... falling back to 403" in the log.
+      manageAlerts: false
       # #53: exemplars (the trace id a service attaches to a latency sample, label "trace_id") become links to the
       # Zipkin datasource below: a dot on a latency panel opens that request's trace.
       exemplarTraceIdDestinations:
