@@ -8,3 +8,18 @@ datasources:
     url: http://prometheus:9090
     isDefault: true
     editable: false
+    jsonData:
+      # #53: exemplars (the trace id a service attaches to a latency sample, label "trace_id") become links to the
+      # Zipkin datasource below: a dot on a latency panel opens that request's trace.
+      exemplarTraceIdDestinations:
+        - name: trace_id
+          datasourceUid: zipkin-local
+
+  # #53: Zipkin (toolchain compose, same "devops" network): traces searchable in Grafana Explore, target of the
+  # exemplar links above.
+  - name: Zipkin
+    uid: zipkin-local
+    type: zipkin
+    access: proxy
+    url: http://zipkin:9411
+    editable: false

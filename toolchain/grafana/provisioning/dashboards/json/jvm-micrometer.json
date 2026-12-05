@@ -33,9 +33,18 @@
     "hideControls":  false,
     "id":  null,
     "links":  [
-
+                  {
+                      "asDropdown":  false,
+                      "includeVars":  false,
+                      "keepTime":  true,
+                      "tags":  [
+                                   "achat-microservices"
+                               ],
+                      "title":  "achat dashboards",
+                      "type":  "dashboards"
+                  }
               ],
-    "refresh":  "30s",
+    "refresh":  "10s",
     "rows":  [
                  {
                      "collapse":  false,
@@ -1912,7 +1921,7 @@
                                         "steppedLine":  false,
                                         "targets":  [
                                                         {
-                                                            "expr":  "increase(log4j2_events_total{application=\"$application\", instance=\"$instance\"}[1m])",
+                                                            "expr":  "increase({__name__=~\"log4j2_events_total|logback_events_total\", application=\"$application\", instance=\"$instance\"}[1m])",
                                                             "format":  "time_series",
                                                             "interval":  "",
                                                             "intervalFactor":  2,
@@ -3020,7 +3029,7 @@
     "schemaVersion":  14,
     "style":  "dark",
     "tags":  [
-
+                 "achat-microservices"
              ],
     "templating":  {
                        "list":  [
@@ -3038,7 +3047,7 @@
                                         "options":  [
 
                                                     ],
-                                        "query":  "label_values(application)",
+                                        "query":  "label_values(jvm_info{job=~\"microservices|spring-cloud-infra\"}, application)",
                                         "refresh":  2,
                                         "regex":  "",
                                         "sort":  0,
@@ -3165,7 +3174,7 @@
                                 ]
                    },
     "time":  {
-                 "from":  "now-24h",
+                 "from":  "now-30m",
                  "to":  "now"
              },
     "timepicker":  {
