@@ -4,6 +4,11 @@ server:
   port: 8090
 
 spring:
+  # #52: the Gateway is reactive: a request hops between threads, and the trace context lives in the Reactor context,
+  # not in a thread-local. "auto" copies it to the thread-locals (log MDC) at every operator, so the Gateway's own log
+  # lines carry the traceId/spanId too (default "limited": only in a few places).
+  reactor:
+    context-propagation: auto
   cloud:
     # #47, Spring Cloud LoadBalancer in health-check mode: every 5 s each instance's liveness is checked and only
     # the live ones are offered to the round robin (a killed instance leaves the rotation within ~5-10 s, before

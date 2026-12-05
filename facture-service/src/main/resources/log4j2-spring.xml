@@ -4,7 +4,9 @@
 <Configuration status="WARN">
 
     <Properties>
-        <Property name="LOG_PATTERN">%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%t] %c{1.} - %msg%n%throwable</Property>
+        <!-- #52: %correlationId = Spring Boot's Log4j2 converter: [traceId-spanId] of the current request (the same ids
+             as in Zipkin), blank padding when there is none (startup, background threads). -->
+        <Property name="LOG_PATTERN">%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%t] %correlationId %c{1.} - %msg%n%throwable</Property>
     </Properties>
 
     <Appenders>

@@ -49,3 +49,13 @@ management:
         http.server.requests: 5ms
       maximum-expected-value:
         http.server.requests: 10s
+  # #52: distributed tracing (Micrometer Tracing + Brave, used by the gateway and the 4 business services). Every
+  # request is traced locally (Spring Boot's default is 0.1 = 1 request in 10; production keeps a low rate, tracing
+  # costs a little on every call). Spans go to Zipkin asynchronously: Zipkin down = spans lost, requests unaffected.
+  # The trace context travels in the W3C "traceparent" header (Boot's default). ZIPKIN_URL overrides it in Docker.
+  tracing:
+    sampling:
+      probability: 1.0
+  zipkin:
+    tracing:
+      endpoint: ${ZIPKIN_URL:http://localhost:9411/api/v2/spans}
