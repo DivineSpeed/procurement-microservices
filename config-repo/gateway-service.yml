@@ -21,6 +21,10 @@ spring:
     gateway:
       server:
         webflux:
+          # #51: per-route metrics (off by default): spring_cloud_gateway_requests_seconds{routeId, routeUri,
+          # outcome, status, httpStatusCode, httpMethod}: traffic, errors and latency per microservice route.
+          metrics:
+            enabled: true
           # #47: the HTTP client towards the services. Connect timeout 1 s (Netty's default is 30 s: on Windows a
           # dead instance's address drops packets, every request to it would hang); answer within 10 s (the
           # Chaos Monkey latency is 6-6.5 s and must still go through).

@@ -13,11 +13,39 @@ scrape_configs:
     static_configs:
       - targets: ["jenkins:8080"]
 
-  # Spring Boot app on EKS. The pipeline (REGISTER MONITORING TARGET) writes <node-ip>:30090 into
-  # targets/app.json; the destroy job empties it. Port 30090 = achat-metrics Service with
-  # externalTrafficPolicy: Local, so each target is exactly one pod.
-  - job_name: achat-app
-    metrics_path: /SpringMVC/actuator/prometheus
-    file_sd_configs:
-      - files: ["/etc/prometheus/targets/*.json"]
-        refresh_interval: 30s
+  # #51: every service registered in Eureka (gateway + the 4 business services, every instance), found through the
+  # Eureka registry: a 2nd produit-service instance (8191) is scraped as soon as it registers, and dropped when
+  # Eureka drops it, with no change here. Eureka SD reads http://.../eureka/apps every refresh_interval.
+  # The services run on the Windows host: from this container the host is host.docker.internal. Eureka gives
+  # <registered IP>:<port>, and the registered IP (192.168.244.1 here) is the first network adapter found (a
+  # VMware adapter on this PC), not reachable from the container in general: the address is rebuilt from the port.
+  # Labels: instance = the Eureka instance id (e.g. localhost:produit-service:8191, set by Eureka SD);
+  # application = the service name (tag added by every service, config-repo/application.yml).
+  - job_name: microservices
+    metrics_path: /actuator/prometheus
+    scrape_interval: 5s
+    eureka_sd_configs:
+      - server: http://host.docker.internal:8761/eureka
+        refresh_interval: 10s
+    relabel_configs:
+      - source_labels: [__meta_eureka_app_instance_port]
+        target_label: __address__
+        replacement: host.docker.internal:$1
+      - source_labels: [__meta_eureka_app_instance_status]
+        target_label: eureka_status
+
+  # #51: Config Server and Eureka Server are not Eureka clients (the Config Server is read before Eureka, the Eureka
+  # Server does not register with itself): fixed targets, same labels as above.
+  - job_name: spring-cloud-infra
+    metrics_path: /actuator/prometheus
+    scrape_interval: 5s
+    static_configs:
+      - targets: ["host.docker.internal:8888"]
+        labels:
+          instance: localhost:config-server:8888
+      - targets: ["host.docker.internal:8761"]
+        labels:
+          instance: localhost:eureka-server:8761
+
+  # The DevOps project's "achat-app" job (the monolith on EKS, file_sd targets written by the Jenkins pipeline) was
+  # removed in #51: the monolith no longer exists. Phase 10 adds the Kubernetes targets of the microservices.
