@@ -61,6 +61,17 @@
 			<groupId>io.github.mweirauch</groupId>
 			<artifactId>micrometer-jvm-extras</artifactId>
 		</dependency>
+		<!-- #52: distributed tracing. Micrometer Tracing with the Brave tracer (trace/span ids, W3C traceparent
+		     propagation, ids in the logs) and the Zipkin reporter (spans sent to Zipkin over HTTP, asynchronously).
+		     Versions from the Spring Boot BOM (Micrometer Tracing 1.5.12, Brave 6.1.0, zipkin-reporter 3.5.3). -->
+		<dependency>
+			<groupId>io.micrometer</groupId>
+			<artifactId>micrometer-tracing-bridge-brave</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>io.zipkin.reporter2</groupId>
+			<artifactId>zipkin-reporter-brave</artifactId>
+		</dependency>
 		<!-- Spring Cloud clients: configuration from the Config Server, registration in Eureka -->
 		<dependency>
 			<groupId>org.springframework.cloud</groupId>

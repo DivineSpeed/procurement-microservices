@@ -1,0 +1,121 @@
+# #54: Grafana alerting, provisioned (no clicks): 3 alert rules on the microservices' Prometheus metrics, one e-mail
+# contact point, the notification policy.
+#
+# Environment variables (from toolchain/.env, gitignored, through docker-compose.yml): Grafana expands $VAR / ${VAR}
+# in provisioning files. The recipient comes from ${GRAFANA_ALERT_EMAIL}; the SMTP account and app password are in the
+# GF_SMTP_* settings of the container (never in this file). Because of that expansion, the annotations use
+# {{ .Labels.x }} and never the "$labels" form (it would be read as an environment variable).
+#
+# Rules (each one checked against the live Prometheus first):
+#   - instance down: an instance that was UP in the last 10 min and is not UP now (down OR gone from Eureka, which
+#     drops a killed instance after ~60 s: a plain "up == 0" would send "resolved" while the instance is still dead)
+#   - circuit breaker OPEN at any moment of the last minute (OPEN lasts 10 s, scrapes every 5 s)
+#   - any 5xx answer in the last 2 min (a business endpoint failing), NEW series included: Micrometer creates the series of a status at its first
+#     occurrence, increase() would never see the first errors (same reason as the "total since start" panels, #53)
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: achat-email
+    receivers:
+      - uid: achat-email
+        type: email
+        settings:
+          addresses: ${GRAFANA_ALERT_EMAIL}
+          singleEmail: true
+        disableResolveMessage: false
+
+policies:
+  - orgId: 1
+    receiver: achat-email
+    group_by: ['alertname', 'grafana_folder']
+    group_wait: 10s        # first e-mail 10 s after an alert fires (other alerts of the same rule join it)
+    group_interval: 1m     # changes in a group (new instance down, resolved) at most every minute
+    repeat_interval: 1h    # a still-firing alert is repeated every hour
+
+groups:
+  - orgId: 1
+    name: microservices
+    folder: achat
+    interval: 10s
+    rules:
+      - uid: achat-instance-down
+        title: Service instance down
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus-local
+            model:
+              refId: A
+              instant: true
+              expr: 'max_over_time(up{job=~"microservices|spring-cloud-infra"}[10m]) unless on(instance) (up{job=~"microservices|spring-cloud-infra"} == 1)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK          # no series = every instance is UP
+        execErrState: Error
+        for: 10s
+        labels: { severity: critical }
+        annotations:
+          summary: '{{ .Labels.instance }} is not answering Prometheus'
+          description: 'The instance was UP during the last 10 minutes and its /actuator/prometheus does not answer now (stopped, crashed, or already dropped by Eureka). Callers skip it (load balancer health check) or fall back (Resilience4j).'
+
+      - uid: achat-circuit-open
+        title: Circuit breaker OPEN
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 60, to: 0 }
+            datasourceUid: prometheus-local
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (name) (max_over_time(resilience4j_circuitbreaker_state{state=~"open|forced_open"}[1m]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels: { severity: warning }
+        annotations:
+          summary: 'facture-service circuit {{ .Labels.name }} opened in the last minute'
+          description: 'More than 50 % of the last calls to this dependency failed or were slow: facture-service stops calling it for 10 s, new invoices are accepted EN_ATTENTE (fallback) and completed by the re-validation job.'
+
+      - uid: achat-5xx
+        title: Server errors (5xx)
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 120, to: 0 }
+            datasourceUid: prometheus-local
+            model:
+              refId: A
+              instant: true
+              expr: 'sum by (application) ((http_server_requests_seconds_count{job="microservices", outcome="SERVER_ERROR", uri!~"/actuator.*"} - http_server_requests_seconds_count{job="microservices", outcome="SERVER_ERROR", uri!~"/actuator.*"} offset 2m) or (http_server_requests_seconds_count{job="microservices", outcome="SERVER_ERROR", uri!~"/actuator.*"} unless http_server_requests_seconds_count{job="microservices", outcome="SERVER_ERROR", uri!~"/actuator.*"} offset 2m))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels: { severity: critical }
+        annotations:
+          summary: '{{ .Labels.application }} answered 5xx errors in the last 2 minutes'
+          description: 'At least one server error (500, 503...) on a business endpoint within 2 minutes (/actuator excluded), e.g. the database is unreachable (500) or a dependency is unavailable (503). The Gateway passes a service''s 5xx on: both may alert.'

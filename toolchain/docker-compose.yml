@@ -1,7 +1,9 @@
 # Local DevOps toolchain for the achat project.
 #   Core:        docker compose up -d                     (SonarQube + Nexus start first, then Jenkins)
-#   Monitoring:  docker compose --profile monitoring up -d
-# Memory budget (WSL2 = 8 GB): Jenkins 2 GB, SonarQube 2.5 GB, Nexus 2 GB, Prometheus/Grafana 256 MB each.
+#   Monitoring:  docker compose --profile monitoring up -d prometheus grafana zipkin
+#                (name the services: a bare "up -d" also starts Jenkins, SonarQube and Nexus, which have no profile)
+# Memory budget (WSL2 = 8 GB): Jenkins 2 GB, SonarQube 2.5 GB, Nexus 2 GB, Prometheus/Grafana 256 MB each,
+# Zipkin 320 MB.
 
 name: achat-toolchain
 
@@ -95,6 +97,9 @@ services:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=7d
+      # #52: keep the exemplars the services attach to their latency histograms (the trace id of a sampled
+      # request), so Grafana can jump from a point of a latency panel to that request's trace in Zipkin
+      - --enable-feature=exemplar-storage
     ports:
       - "9090:9090"
     volumes:
@@ -111,10 +116,39 @@ services:
     profiles: [monitoring]
     ports:
       - "3000:3000"
+    # #54: e-mail notifications of the provisioned alert rules (provisioning/alerting/alerting.yml). Gmail SMTP with an
+    # app password; the values come from toolchain/.env (gitignored), never from a committed file. Port 587 + STARTTLS
+    # required. GRAFANA_ALERT_EMAIL is read by the alerting provisioning file (Grafana expands ${VAR} in it).
+    environment:
+      GF_SMTP_ENABLED: "true"
+      GF_SMTP_HOST: smtp.gmail.com:587
+      GF_SMTP_STARTTLS_POLICY: MandatoryStartTLS
+      GF_SMTP_USER: ${GRAFANA_SMTP_USER:-}
+      GF_SMTP_PASSWORD: ${GRAFANA_SMTP_PASSWORD:-}
+      GF_SMTP_FROM_ADDRESS: ${GRAFANA_SMTP_USER:-}
+      GF_SMTP_FROM_NAME: achat Grafana
+      GRAFANA_ALERT_EMAIL: ${GRAFANA_ALERT_EMAIL:-}
     volumes:
       - grafana_data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
     mem_limit: 256m
+    networks: [devops]
+
+  # #52: Zipkin, distributed tracing. The gateway and the 4 business services send their spans to
+  # http://localhost:9411/api/v2/spans; UI on http://localhost:9411. In-memory storage (traces are lost on restart:
+  # enough for the demo). The image's start script fixes a 160 MB heap and exits on OutOfMemoryError: the span cap
+  # (500,000 by default) is lowered to stay well inside it. The image has its own HEALTHCHECK.
+  zipkin:
+    image: openzipkin/zipkin:3.6.1
+    container_name: zipkin
+    restart: unless-stopped
+    profiles: [monitoring]
+    environment:
+      STORAGE_TYPE: mem
+      MEM_MAX_SPANS: "50000"
+    ports:
+      - "9411:9411"
+    mem_limit: 320m
     networks: [devops]
 
   # Public HTTPS tunnel for the GitHub webhook: https://$NGROK_DOMAIN -> jenkins:8080.

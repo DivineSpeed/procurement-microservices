@@ -27,11 +27,23 @@ spring:
           refresh-rate: 30
           timeout: 10
 
+# #51: the Config Server does not read config-repo/ itself (it serves it), so the shared metrics settings of
+# config-repo/application.yml are repeated here. Prometheus scrapes it as a static target (not a Eureka client).
 management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+      minimum-expected-value:
+        http.server.requests: 5ms
+      maximum-expected-value:
+        http.server.requests: 10s
 
 ---
 # Offline fallback: local folder instead of GitHub

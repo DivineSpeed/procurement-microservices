@@ -51,3 +51,7 @@ toolchain/prometheus/targets/*.json
 
 ### Personal notes (commands log for the presentation) ###
 docs/COMMANDS.md
+
+### JVM crash reports (written to the working directory when a JVM crashes) ###
+hs_err_pid*.log
+replay_pid*.log

@@ -63,6 +63,17 @@
 			<groupId>io.github.mweirauch</groupId>
 			<artifactId>micrometer-jvm-extras</artifactId>
 		</dependency>
+		<!-- #52: distributed tracing. Micrometer Tracing with the Brave tracer (trace/span ids, W3C traceparent
+		     propagation, ids in the logs) and the Zipkin reporter (spans sent to Zipkin over HTTP, asynchronously).
+		     Versions from the Spring Boot BOM (Micrometer Tracing 1.5.12, Brave 6.1.0, zipkin-reporter 3.5.3). -->
+		<dependency>
+			<groupId>io.micrometer</groupId>
+			<artifactId>micrometer-tracing-bridge-brave</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>io.zipkin.reporter2</groupId>
+			<artifactId>zipkin-reporter-brave</artifactId>
+		</dependency>
 		<!-- Spring Cloud clients: configuration from the Config Server, registration in Eureka -->
 		<dependency>
 			<groupId>org.springframework.cloud</groupId>
@@ -89,6 +100,14 @@
 		<dependency>
 			<groupId>io.github.openfeign</groupId>
 			<artifactId>feign-hc5</artifactId>
+		</dependency>
+		<!-- #52: Micrometer for Feign (MicrometerObservationCapability): each Feign call becomes a child span and carries
+		     the traceparent header, so the facture -> produit/fournisseur/operateur hop stays in the same trace
+		     (without it, spring-cloud-openfeign's MicrometerConfiguration is skipped: @ConditionalOnClass).
+		     Version from the Feign BOM (Spring Cloud). -->
+		<dependency>
+			<groupId>io.github.openfeign</groupId>
+			<artifactId>feign-micrometer</artifactId>
 		</dependency>
 		<!-- Resilience4j (Retry, Circuit Breaker) with annotations; version 2.2.0 managed by the Spring Cloud BOM
 		     (spring-cloud-circuitbreaker-dependencies imports resilience4j-bom). The annotations are applied by

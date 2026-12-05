@@ -24,8 +24,21 @@ eureka:
     # Single server: no peer to wait for at startup
     wait-time-in-ms-when-sync-empty: 0
 
+# #51: the Eureka Server is not a Config Server client, so the shared metrics settings of config-repo/application.yml
+# are repeated here. Prometheus scrapes it as a static target (it does not register with itself) and reads the
+# service list from it (eureka_sd_configs).
 management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+      minimum-expected-value:
+        http.server.requests: 5ms
+      maximum-expected-value:
+        http.server.requests: 10s
