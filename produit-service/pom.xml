@@ -118,6 +118,13 @@
 			<groupId>org.axonframework</groupId>
 			<artifactId>axon-spring-boot-starter</artifactId>
 		</dependency>
+		<!-- #63: Axon's message monitors as Micrometer meters (commands, events, queries, event processor latency and
+		     capacity) on /actuator/prometheus; enabled by axon-spring-boot-autoconfigure's
+		     MicrometerMetricsAutoConfiguration (@ConditionalOnClass GlobalMetricRegistry), on Boot's MeterRegistry -->
+		<dependency>
+			<groupId>org.axonframework</groupId>
+			<artifactId>axon-micrometer</artifactId>
+		</dependency>
 		<!-- #61: Axon's subscription queries (read-your-writes: a command endpoint waits for the projection's update) return
 		     Reactor Mono/Flux; reactor-core is optional in axon-messaging. Version from the Spring Boot BOM. -->
 		<dependency>

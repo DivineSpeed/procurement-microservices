@@ -115,6 +115,17 @@ axon:
   # read with javap); second guard behind spring.autoconfigure.exclude above. Tests skip the checker by themselves.
   update-check:
     disabled: true
+  # #63: Axon's metrics with tags (payloadType, processorName) instead of one meter name per message type
+  metrics:
+    micrometer:
+      dimensional: true
+  # #63: Axon's spans go to Zipkin through our MicrometerSpanFactory (AxonTracingConfig). An event handled by the
+  # projection joins the trace of the request that produced it (Axon's default: a new trace linked to it), unless the
+  # event is older than 2 min (a replay starts new traces). No "batch" span per processor batch (noise at batch size 1).
+  tracing:
+    event-processor:
+      distributed-in-same-trace: true
+      disable-batch-trace: true
 
 # Demo of a live configuration change (ConfigDemoController, @RefreshScope): GET /SpringMVC/config/message
 # through the Gateway, change the value here, POST http://localhost:8091/actuator/refresh, GET again -> new value

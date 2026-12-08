@@ -47,5 +47,16 @@ scrape_configs:
         labels:
           instance: localhost:eureka-server:8761
 
+  # #63: Axon Server (Phase 7, profile "axon"): its own Spring Boot actuator (commands, events, queries, connected
+  # applications, event store). Same docker network (devops): reached by its container name. DOWN while the "axon"
+  # profile is not started. 15 s: about 150 KB of metrics per scrape.
+  - job_name: axonserver
+    metrics_path: /actuator/prometheus
+    scrape_interval: 15s
+    static_configs:
+      - targets: ["axonserver:8024"]
+        labels:
+          instance: axonserver
+
   # The DevOps project's "achat-app" job (the monolith on EKS, file_sd targets written by the Jenkins pipeline) was
   # removed in #51: the monolith no longer exists. Phase 10 adds the Kubernetes targets of the microservices.
