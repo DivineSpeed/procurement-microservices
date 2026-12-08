@@ -20,6 +20,11 @@ spring:
     show-sql: false
     hibernate:
       ddl-auto: update
+  autoconfigure:
+    # Phase 7: no Axon update checker bean at all. axon.update-check.disabled (below) already stops its HTTP call,
+    # but the bean's constructor still writes a machine id to ~/.axoniq/.machine-id (seen in #60, javap: MachineId
+    # created in UpdateChecker's constructor, the disabled flag read only in start()).
+    exclude: org.axonframework.springboot.autoconfig.UpdateCheckerAutoConfiguration
 
 logging:
   level:
@@ -64,6 +69,26 @@ resilience4j:
         # the instance, not from the base config)
         subscribe-for-events: true
         event-consumer-buffer-size: 50
+
+# CQRS with Axon (Phase 7). Axon Server (toolchain compose, profile "axon") is the event store and routes commands,
+# events and queries between the produit-service instances; produit_db holds the read model and the tracking tokens.
+axon:
+  axonserver:
+    # host:gRPC port, comma-separated if several. AXON_SERVERS overrides it in Docker (axonserver:8124).
+    # The application registers under spring.application.name (both instances: "produit-service").
+    servers: ${AXON_SERVERS:localhost:8124}
+  # Jackson instead of Axon's default XStream for everything Axon serializes (events in the event store, commands,
+  # queries, tracking tokens): readable JSON in the Axon Server UI, no XStream type allow-list. All three must be set:
+  # any one left on "default" makes Axon build an XStream serializer (checked with javap in AxonAutoConfiguration).
+  serializer:
+    general: jackson
+    events: jackson
+    messages: jackson
+  # Axon's update checker = anonymous usage reporting to AxonIQ at every startup (+ files in ~/.axoniq). Off: no
+  # outbound call needed, the demo runs offline. This Spring property wins over the env var and the file (priorities
+  # read with javap); second guard behind spring.autoconfigure.exclude above. Tests skip the checker by themselves.
+  update-check:
+    disabled: true
 
 # Demo of a live configuration change (ConfigDemoController, @RefreshScope): GET /SpringMVC/config/message
 # through the Gateway, change the value here, POST http://localhost:8091/actuator/refresh, GET again -> new value
