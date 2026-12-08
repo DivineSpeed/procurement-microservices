@@ -28,7 +28,7 @@ management:
     web:
       exposure:
         # produit-service.yml's list + Chaos Monkey's endpoint (actuators are not routed by the Gateway: port 8091 only)
-        include: health,info,prometheus,refresh,ratelimiters,ratelimiterevents,chaosmonkey
+        include: health,info,prometheus,refresh,ratelimiters,ratelimiterevents,cqrs,chaosmonkey
   endpoint:
     chaosmonkey:
       # Boot 3.4+ endpoint access model (Chaos Monkey's endpoint defaults to "none")

@@ -128,6 +128,62 @@ class ProduitCqrsFlowTest {
 		assertEquals(HttpStatus.BAD_REQUEST, noId.getStatusCode());
 	}
 
+	/** #62: /actuator/cqrs "replay" empties the read model and rebuilds it from the events: same rows afterwards. */
+	@Test
+	@SuppressWarnings("unchecked")
+	void replayRebuildsTheSameReadModelFromTheEvents() throws InterruptedException {
+		Stock stock = stocks.save(new Stock("Depot replay", 10, 1));
+		Long id = create("P-REPLAY", 42f).getIdProduit();
+		assertEquals(HttpStatus.OK, put("/produit/assignProduitToStock/" + id + "/" + stock.getIdStock(), null).getStatusCode());
+		create("P-REPLAY-2", 43f);
+		List<String> before = readModel();
+
+		ResponseEntity<Map> replay = postReplay();
+
+		assertEquals(HttpStatus.OK, replay.getStatusCode(), String.valueOf(replay.getBody()));
+		long deadline = System.currentTimeMillis() + 15_000;
+		Map<String, Object> status;
+		do {
+			Thread.sleep(200);
+			status = http.getForObject("/actuator/cqrs", Map.class);
+		} while (!rebuilt(status) && System.currentTimeMillis() < deadline);
+		assertTrue(rebuilt(status), "replay not finished in 15 s: " + status);
+		assertEquals(before, readModel(), "the events rebuild exactly the same read model");
+	}
+
+	/** The replay needs every segment on this instance: right after startup the 2 threads may still be claiming. */
+	@SuppressWarnings("rawtypes")
+	private ResponseEntity<Map> postReplay() throws InterruptedException {
+		ResponseEntity<Map> answer = null;
+		for (int attempt = 0; attempt < 30; attempt++) {
+			answer = http.postForEntity("/actuator/cqrs", Map.of("action", "replay"), Map.class);
+			if (answer.getStatusCode() != HttpStatus.CONFLICT) {
+				return answer;
+			}
+			Thread.sleep(500);
+		}
+		return answer;
+	}
+
+	@SuppressWarnings("unchecked")
+	private static boolean rebuilt(Map<String, Object> status) {
+		List<Map<String, Object>> claimed = (List<Map<String, Object>>) status.get("claimedHere");
+		return Boolean.FALSE.equals(status.get("replaying")) && claimed.size() == 2
+				&& claimed.stream().allMatch(s -> Boolean.TRUE.equals(s.get("caughtUp")));
+	}
+
+	/** Every read-model row as text: id, values, links, dates (as stored). */
+	private List<String> readModel() {
+		return produits.findAll().stream()
+				.sorted(java.util.Comparator.comparing(Produit::getIdProduit))
+				.map(p -> p.getIdProduit() + "|" + p.getCodeProduit() + "|" + p.getLibelleProduit() + "|" + p.getPrix()
+						+ "|" + (p.getStock() == null ? null : p.getStock().getIdStock())
+						+ "|" + (p.getCategorieProduit() == null ? null : p.getCategorieProduit().getIdCategorieProduit())
+						+ "|" + (p.getDateCreation() == null ? null : p.getDateCreation().getTime())
+						+ "|" + (p.getDateDerniereModification() == null ? null : p.getDateDerniereModification().getTime()))
+				.toList();
+	}
+
 	@Test
 	void aProduitFromBeforeCqrsIsImportedOnceThenAcceptsCommands() {
 		Produit legacy = new Produit();
