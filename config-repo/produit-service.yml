@@ -41,7 +41,8 @@ management:
     web:
       exposure:
         # shared list (application.yml) + the Rate Limiter endpoints: available permits, refused calls
-        include: health,info,prometheus,refresh,ratelimiters,ratelimiterevents
+        # + cqrs (#62): the projection's processor on this instance (segments, position, release, replay)
+        include: health,info,prometheus,refresh,ratelimiters,ratelimiterevents,cqrs
   endpoint:
     health:
       # components (db, diskSpace...) visible: "database unreachable" shows as db DOWN (#38), as in facture-service
@@ -83,6 +84,15 @@ axon:
     # Only point-to-point queries (javap: AxonServerQueryBus.query / streamingQuery); subscription queries (the
     # read-your-writes of the command endpoints) still go through Axon Server, so they see either instance's updates.
     shortcut-queries-to-local-handlers: true
+    # #62: Axon Server spreads the projection's segments over the produit-service instances by thread count
+    # ("threadNumber": 2 instances x 2 threads, 2 segments -> one each) and keeps them balanced when an instance
+    # comes or goes. Without it, the first instance keeps both segments (a tracking processor never gives a claimed
+    # segment back by itself); /actuator/cqrs "release" moves one by hand.
+    eventhandling:
+      processors:
+        produit-projection:
+          load-balancing-strategy: threadNumber
+          automatic-balancing: true
   # #61: the projection's event processor (ProduitProjection, @ProcessingGroup "produit-projection"): tracking
   # (TP5), its position kept in produit_db's token_entry. 2 segments (an event's segment depends on its produit id,
   # so one produit's events stay in order): with 2 instances each claims one, a lone instance claims both, and a
