@@ -2,8 +2,9 @@
 #   Core:        docker compose up -d                     (SonarQube + Nexus start first, then Jenkins)
 #   Monitoring:  docker compose --profile monitoring up -d prometheus grafana zipkin
 #                (name the services: a bare "up -d" also starts Jenkins, SonarQube and Nexus, which have no profile)
+#   CQRS:        docker compose --profile axon up -d axonserver
 # Memory budget (WSL2 = 8 GB): Jenkins 2 GB, SonarQube 2.5 GB, Nexus 2 GB, Prometheus/Grafana 256 MB each,
-# Zipkin 320 MB.
+# Zipkin 320 MB, Axon Server 1 GB.
 
 name: achat-toolchain
 
@@ -151,6 +152,45 @@ services:
     mem_limit: 320m
     networks: [devops]
 
+  # Phase 7: Axon Server, the event store of produit-service's CQRS part (events of the Produit aggregate) and the
+  # router of its commands, events and queries between the produit-service instances. One standalone node.
+  #   UI + REST + actuator: http://localhost:8024     gRPC (Axon Framework clients): localhost:8124
+  # LTS line 2025.2 (licence model V1; the 2026.x line has throughput-based limits without a licence). Docker Hub
+  # terms: non-production use only (a university project). "-nonroot" image: runs as user axonserver.
+  # Dev mode: allows resetting the event store from the UI (demo / replays), never in production.
+  # Events are kept in named volumes across restarts (event sourcing: they ARE the produit data).
+  axonserver:
+    image: axoniq/axonserver:2025.2.14-nonroot
+    container_name: axonserver
+    restart: unless-stopped
+    profiles: [axon]
+    environment:
+      # Axon Server is a Spring Boot application: AXONIQ_AXONSERVER_X = property axoniq.axonserver.x
+      AXONIQ_AXONSERVER_NAME: axonserver
+      # address announced to the clients (they connect from the Windows host)
+      AXONIQ_AXONSERVER_HOSTNAME: localhost
+      # single node, contexts "_admin" and "default" created at the first start (no cluster setup in the UI)
+      AXONIQ_AXONSERVER_STANDALONE: "true"
+      AXONIQ_AXONSERVER_DEVMODE_ENABLED: "true"
+      JAVA_TOOL_OPTIONS: "-Xms256m -Xmx512m"
+    ports:
+      - "8024:8024"
+      - "8124:8124"
+    volumes:
+      - axonserver_data:/axonserver/data
+      - axonserver_events:/axonserver/events
+      - axonserver_log:/axonserver/log
+    mem_limit: 1g
+    # The image has no HEALTHCHECK but ships curl (Temurin on Ubuntu). /actuator/health answers non-200 while the
+    # node is not UP; start-stack.ps1 waits for "healthy" before starting produit-service.
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "-o", "/dev/null", "http://localhost:8024/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks: [devops]
+
   # Public HTTPS tunnel for the GitHub webhook: https://$NGROK_DOMAIN -> jenkins:8080.
   # The traffic policy only lets POST /github-webhook/ through (the Jenkins UI stays private).
   ngrok:
@@ -190,3 +230,6 @@ volumes:
   nexus_data:
   prometheus_data:
   grafana_data:
+  axonserver_data:
+  axonserver_events:
+  axonserver_log:
