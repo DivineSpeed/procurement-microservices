@@ -63,6 +63,16 @@
 				<type>pom</type>
 				<scope>import</scope>
 			</dependency>
+			<!-- #61: Boot's own Reactor version, imported BEFORE axon-bom (among imported BOMs the first one wins).
+			     axon-bom pins reactor-core 3.7.8, which overrode Boot's 3.7.19 (reactor-bom ${reactor-bom.version}) in
+			     every module, the WebFlux Gateway included (seen with dependency:build-classpath in #61). -->
+			<dependency>
+				<groupId>io.projectreactor</groupId>
+				<artifactId>reactor-bom</artifactId>
+				<version>${reactor-bom.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
 			<!-- Axon Framework modules (starter, micrometer, test...) and the Axon Server connector, one version for all -->
 			<dependency>
 				<groupId>org.axonframework</groupId>
