@@ -14,13 +14,15 @@ import java.util.HashSet;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Pure unit tests (no Spring) of the produit-service mappers (from the monolith's DtoMappersTest). */
+/**
+ * Pure unit tests (no Spring) of the produit-service mappers (from the monolith's DtoMappersTest).
+ * #61: ProduitMapper only maps read model -> DTO now (the DTO -> entity cases became command/projection tests).
+ */
 class ProduitMappersTest {
 
     @Test
     void mappersReturnNullForNullInput() {
         assertNull(ProduitMapper.toDTO(null));
-        assertNull(ProduitMapper.toEntity(null));
         assertNull(CategorieProduitMapper.toDTO(null));
         assertNull(CategorieProduitMapper.toEntity(null));
         assertNull(StockMapper.toDTO(null));
@@ -28,23 +30,19 @@ class ProduitMappersTest {
     }
 
     @Test
-    void produitRoundTripKeepsEditableFields() {
-        ProduitDTO back = ProduitMapper.toDTO(ProduitMapper.toEntity(new ProduitDTO(1L, "P001", "Clavier", 80f, null, null)));
+    void produitToDtoCopiesTheReadModelFields() {
+        Produit produit = new Produit();
+        produit.setIdProduit(1L);
+        produit.setCodeProduit("P001");
+        produit.setLibelleProduit("Clavier");
+        produit.setPrix(80f);
 
-        assertEquals(1L, back.getIdProduit());
-        assertEquals("P001", back.getCodeProduit());
-        assertEquals("Clavier", back.getLibelleProduit());
-        assertEquals(80f, back.getPrix(), 0.001f);
-    }
+        ProduitDTO dto = ProduitMapper.toDTO(produit);
 
-    @Test
-    void produitDatesAreNotTakenFromTheClient() {
-        Date clientDate = new Date(0);
-
-        Produit entity = ProduitMapper.toEntity(new ProduitDTO(1L, "P001", "Clavier", 80f, clientDate, clientDate));
-
-        assertNull(entity.getDateCreation(), "dateCreation is set by the service, not by the client");
-        assertNull(entity.getDateDerniereModification());
+        assertEquals(1L, dto.getIdProduit());
+        assertEquals("P001", dto.getCodeProduit());
+        assertEquals("Clavier", dto.getLibelleProduit());
+        assertEquals(80f, dto.getPrix(), 0.001f);
     }
 
     @Test
@@ -58,27 +56,6 @@ class ProduitMappersTest {
 
         assertEquals(created, dto.getDateCreation());
         assertEquals(created, dto.getDateDerniereModification());
-    }
-
-    @Test
-    void produitUpdateEntityKeepsIdStockCategorieAndDates() {
-        Date created = new Date(1000);
-        Stock stock = new Stock();
-        CategorieProduit categorie = new CategorieProduit();
-        Produit existing = new Produit();
-        existing.setIdProduit(5L);
-        existing.setStock(stock);
-        existing.setCategorieProduit(categorie);
-        existing.setDateCreation(created);
-
-        ProduitMapper.updateEntity(existing, new ProduitDTO(99L, "P002", "Souris", 40f, null, null));
-
-        assertEquals(5L, existing.getIdProduit(), "the id comes from the loaded entity, not the DTO");
-        assertSame(stock, existing.getStock());
-        assertSame(categorie, existing.getCategorieProduit());
-        assertEquals(created, existing.getDateCreation(), "a modify without dates no longer erases dateCreation");
-        assertEquals("Souris", existing.getLibelleProduit());
-        assertEquals(40f, existing.getPrix(), 0.001f);
     }
 
     @Test

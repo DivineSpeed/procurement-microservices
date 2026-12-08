@@ -42,6 +42,10 @@
 		<micrometer-jvm-extras.version>0.3.0</micrometer-jvm-extras.version>
 		<!-- Chaos Monkey for Spring Boot: 3.3.x is the Boot 3.5 line (built with Boot 3.5.10); 4.x is for Boot 4 -->
 		<chaos-monkey.version>3.3.0</chaos-monkey.version>
+		<!-- Axon (Phase 7, CQRS in produit-service): BOM 4.13.3 = Axon Framework 4.13.2 + axonserver-connector-java
+		     2026.0.0 (the only difference with BOM 4.13.2). 4.x = the Spring Boot 3 / Jakarta line; Axon 5 is another
+		     programming model -->
+		<axon-bom.version>4.13.3</axon-bom.version>
 		<jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
 		<sonar-maven-plugin.version>5.8.0.7211</sonar-maven-plugin.version>
 		<!-- Overrides Boot's managed Lombok version; used by the dependency and the annotation processor -->
@@ -56,6 +60,24 @@
 				<groupId>org.springframework.cloud</groupId>
 				<artifactId>spring-cloud-dependencies</artifactId>
 				<version>${spring-cloud.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+			<!-- #61: Boot's own Reactor version, imported BEFORE axon-bom (among imported BOMs the first one wins).
+			     axon-bom pins reactor-core 3.7.8, which overrode Boot's 3.7.19 (reactor-bom ${reactor-bom.version}) in
+			     every module, the WebFlux Gateway included (seen with dependency:build-classpath in #61). -->
+			<dependency>
+				<groupId>io.projectreactor</groupId>
+				<artifactId>reactor-bom</artifactId>
+				<version>${reactor-bom.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+			<!-- Axon Framework modules (starter, micrometer, test...) and the Axon Server connector, one version for all -->
+			<dependency>
+				<groupId>org.axonframework</groupId>
+				<artifactId>axon-bom</artifactId>
+				<version>${axon-bom.version}</version>
 				<type>pom</type>
 				<scope>import</scope>
 			</dependency>

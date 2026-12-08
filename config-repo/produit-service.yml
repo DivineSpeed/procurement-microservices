@@ -20,6 +20,11 @@ spring:
     show-sql: false
     hibernate:
       ddl-auto: update
+  autoconfigure:
+    # Phase 7: no Axon update checker bean at all. axon.update-check.disabled (below) already stops its HTTP call,
+    # but the bean's constructor still writes a machine id to ~/.axoniq/.machine-id (seen in #60, javap: MachineId
+    # created in UpdateChecker's constructor, the disabled flag read only in start()).
+    exclude: org.axonframework.springboot.autoconfig.UpdateCheckerAutoConfiguration
 
 logging:
   level:
@@ -28,14 +33,16 @@ logging:
 
 # http://localhost:8091/swagger-ui/index.html
 springdoc:
-  packages-to-scan: tn.esprit.rh.produit.controllers
+  # + the CQRS produit controllers (#61: cqrs.command / cqrs.query packages)
+  packages-to-scan: tn.esprit.rh.produit.controllers, tn.esprit.rh.produit.cqrs
 
 management:
   endpoints:
     web:
       exposure:
         # shared list (application.yml) + the Rate Limiter endpoints: available permits, refused calls
-        include: health,info,prometheus,refresh,ratelimiters,ratelimiterevents
+        # + cqrs (#62): the projection's processor on this instance (segments, position, release, replay)
+        include: health,info,prometheus,refresh,ratelimiters,ratelimiterevents,cqrs
   endpoint:
     health:
       # components (db, diskSpace...) visible: "database unreachable" shows as db DOWN (#38), as in facture-service
@@ -65,7 +72,70 @@ resilience4j:
         subscribe-for-events: true
         event-consumer-buffer-size: 50
 
+# CQRS with Axon (Phase 7). Axon Server (toolchain compose, profile "axon") is the event store and routes commands,
+# events and queries between the produit-service instances; produit_db holds the read model and the tracking tokens.
+axon:
+  axonserver:
+    # host:gRPC port, comma-separated if several. AXON_SERVERS overrides it in Docker (axonserver:8124).
+    # The application registers under spring.application.name (both instances: "produit-service").
+    servers: ${AXON_SERVERS:localhost:8124}
+    # #61: a query (GET produits, facture-service's price lookups) is answered by THIS instance's @QueryHandler
+    # without a round trip through Axon Server: faster, and reads keep working while Axon Server is down.
+    # Only point-to-point queries (javap: AxonServerQueryBus.query / streamingQuery); subscription queries (the
+    # read-your-writes of the command endpoints) still go through Axon Server, so they see either instance's updates.
+    shortcut-queries-to-local-handlers: true
+    # #62: Axon Server spreads the projection's segments over the produit-service instances by thread count
+    # ("threadNumber": 2 instances x 2 threads, 2 segments -> one each) and keeps them balanced when an instance
+    # comes or goes. Without it, the first instance keeps both segments (a tracking processor never gives a claimed
+    # segment back by itself); /actuator/cqrs "release" moves one by hand.
+    eventhandling:
+      processors:
+        produit-projection:
+          load-balancing-strategy: threadNumber
+          automatic-balancing: true
+  # #61: the projection's event processor (ProduitProjection, @ProcessingGroup "produit-projection"): tracking
+  # (TP5), its position kept in produit_db's token_entry. 2 segments (an event's segment depends on its produit id,
+  # so one produit's events stay in order): with 2 instances each claims one, a lone instance claims both, and a
+  # stopped instance's segment is taken over after the claim timeout (10 s). thread-count 2: one thread per segment.
+  eventhandling:
+    processors:
+      produit-projection:
+        mode: tracking
+        initial-segment-count: 2
+        thread-count: 2
+  # Jackson instead of Axon's default XStream for everything Axon serializes (events in the event store, commands,
+  # queries, tracking tokens): readable JSON in the Axon Server UI, no XStream type allow-list. All three must be set:
+  # any one left on "default" makes Axon build an XStream serializer (checked with javap in AxonAutoConfiguration).
+  serializer:
+    general: jackson
+    events: jackson
+    messages: jackson
+  # Axon's update checker = anonymous usage reporting to AxonIQ at every startup (+ files in ~/.axoniq). Off: no
+  # outbound call needed, the demo runs offline. This Spring property wins over the env var and the file (priorities
+  # read with javap); second guard behind spring.autoconfigure.exclude above. Tests skip the checker by themselves.
+  update-check:
+    disabled: true
+  # #63: Axon's metrics with tags (payloadType, processorName) instead of one meter name per message type
+  metrics:
+    micrometer:
+      dimensional: true
+  # #63: Axon's spans go to Zipkin through our MicrometerSpanFactory (AxonTracingConfig). An event handled by the
+  # projection joins the trace of the request that produced it (Axon's default: a new trace linked to it), unless the
+  # event is older than 2 min (a replay starts new traces). No "batch" span per processor batch (noise at batch size 1).
+  tracing:
+    event-processor:
+      distributed-in-same-trace: true
+      disable-batch-trace: true
+
 # Demo of a live configuration change (ConfigDemoController, @RefreshScope): GET /SpringMVC/config/message
 # through the Gateway, change the value here, POST http://localhost:8091/actuator/refresh, GET again -> new value
 produit:
   message: Configuration served by the Config Server
+  # #61, CQRS: a command endpoint waits at most projection-timeout for the projection (read-your-writes), then
+  # answers 202; command-timeout / query-timeout: no answer from Axon -> 503. import-on-startup: produits created
+  # before CQRS are imported into the event store at startup (idempotent).
+  cqrs:
+    projection-timeout: 5s
+    command-timeout: 10s
+    query-timeout: 5s
+    import-on-startup: true
