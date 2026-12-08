@@ -128,4 +128,14 @@ class StockServiceImplMockitoTest {
         assertEquals("", result);
         verify(stockRepository).retrieveStatusStock();
     }
+
+    // moved from ProduitServiceEdgeCasesMockitoTest (#61: the produit service it also tested was replaced by CQRS)
+    @Test
+    void addStockReturnsNullWhenRepositoryReturnsNull() {
+        Stock stock = new Stock();
+        stock.setLibelleStock("Depot");
+
+        assertNull(stockService.addStock(stock));
+        verify(stockRepository).save(stock);
+    }
 }
