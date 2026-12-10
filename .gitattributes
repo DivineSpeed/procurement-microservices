@@ -1,15 +1,13 @@
-# Files executed or parsed on Linux (Jenkins container, Docker, Kubernetes, Terraform)
-# must keep LF line endings, even when edited on Windows (core.autocrlf=true).
+# Files executed or parsed on Linux (Jenkins container, Docker) must keep LF line endings, even when edited on Windows
+# (core.autocrlf=true).
 Jenkinsfile*   text eol=lf
+mvnw           text eol=lf
 *.sh           text eol=lf
-*.tf           text eol=lf
-*.hcl          text eol=lf
 *.yml          text eol=lf
 *.yaml         text eol=lf
 Dockerfile*    text eol=lf
 .dockerignore  text eol=lf
 *.conf         text eol=lf
-ci/*.xml       text eol=lf
 toolchain/**/*.txt      text eol=lf
 toolchain/.env.example  text eol=lf
 .env.example            text eol=lf

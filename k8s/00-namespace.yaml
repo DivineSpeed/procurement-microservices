@@ -1,9 +1,0 @@
-# All project resources live in one namespace: isolated from system workloads,
-# and `kubectl delete namespace achat` removes everything at once.
-# Named 00-* so `kubectl apply -f k8s/` creates it first (files are applied in alphabetical order).
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: achat
-  labels:
-    app.kubernetes.io/part-of: achat

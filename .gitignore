@@ -32,20 +32,8 @@ build/
 ### VS Code ###
 .vscode/
 
-### Terraform ###
-# Provider cache and state stay local/S3; .terraform.lock.hcl IS committed (pins provider versions)
-.terraform/
-*.tfstate
-*.tfstate.*
-*.tfvars
-crash.log
-*.tfplan
-tfplan
-
-### Kubernetes / secrets ###
-kubeconfig
+### Secrets ###
 .env
-
 
 ### Personal notes (commands log for the presentation) ###
 docs/COMMANDS.md
