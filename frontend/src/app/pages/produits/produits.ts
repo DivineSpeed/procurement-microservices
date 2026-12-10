@@ -10,6 +10,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { finalize, switchMap } from 'rxjs';
 import { AchatApi } from '../../core/achat-api';
+import { Auth } from '../../core/auth';
 import { Produit } from '../../core/models';
 import { Notifier } from '../../core/notifier';
 import { PageHeader } from '../../shared/page-header';
@@ -45,7 +46,9 @@ const PRODUIT_FIELDS: FieldDef[] = [
           <mat-label>Rechercher</mat-label>
           <input matInput (input)="filter.set($any($event.target).value)" placeholder="code ou libellé" />
         </mat-form-field>
-        <button mat-flat-button (click)="add()"><mat-icon>add</mat-icon> Nouveau produit</button>
+        @if (auth.isAdmin()) {
+          <button mat-flat-button (click)="add()"><mat-icon>add</mat-icon> Nouveau produit</button>
+        }
       </app-page-header>
 
       <div class="table-wrap">
@@ -65,6 +68,14 @@ const PRODUIT_FIELDS: FieldDef[] = [
             <th mat-header-cell *matHeaderCellDef>Prix</th>
             <td mat-cell *matCellDef="let p">{{ p.prix | number: '1.3-3' }} DT</td>
           </ng-container>
+          <ng-container matColumnDef="stock">
+            <th mat-header-cell *matHeaderCellDef>Stock</th>
+            <td mat-cell *matCellDef="let p">{{ p.libelleStock ?? '—' }}</td>
+          </ng-container>
+          <ng-container matColumnDef="categorie">
+            <th mat-header-cell *matHeaderCellDef>Catégorie</th>
+            <td mat-cell *matCellDef="let p">{{ p.libelleCategorie ?? '—' }}</td>
+          </ng-container>
           <ng-container matColumnDef="dateCreation">
             <th mat-header-cell *matHeaderCellDef>Créé le</th>
             <td mat-cell *matCellDef="let p">{{ p.dateCreation | date: 'dd/MM/yyyy' }}</td>
@@ -72,9 +83,12 @@ const PRODUIT_FIELDS: FieldDef[] = [
           <ng-container matColumnDef="actions">
             <th mat-header-cell *matHeaderCellDef></th>
             <td mat-cell *matCellDef="let p" class="actions-cell">
-              <button mat-icon-button matTooltip="Modifier" (click)="edit(p)"><mat-icon>edit</mat-icon></button>
-              <button mat-icon-button matTooltip="Affecter à un stock" (click)="assignStock(p)"><mat-icon>warehouse</mat-icon></button>
-              <button mat-icon-button matTooltip="Supprimer" (click)="remove(p)"><mat-icon>delete</mat-icon></button>
+              @if (auth.isAdmin()) {
+                <button mat-icon-button matTooltip="Modifier" (click)="edit(p)"><mat-icon>edit</mat-icon></button>
+                <button mat-icon-button matTooltip="Affecter à un stock" (click)="assignStock(p)"><mat-icon>warehouse</mat-icon></button>
+                <button mat-icon-button matTooltip="Affecter à une catégorie" (click)="assignCategorie(p)"><mat-icon>category</mat-icon></button>
+                <button mat-icon-button matTooltip="Supprimer" (click)="remove(p)"><mat-icon>delete</mat-icon></button>
+              }
             </td>
           </ng-container>
           <tr mat-header-row *matHeaderRowDef="columns"></tr>
@@ -91,13 +105,14 @@ export class Produits {
   private readonly api = inject(AchatApi);
   private readonly dialog = inject(MatDialog);
   private readonly notifier = inject(Notifier);
+  protected readonly auth = inject(Auth);
 
-  protected readonly columns = ['codeProduit', 'libelleProduit', 'prix', 'dateCreation', 'actions'];
+  protected readonly columns = ['codeProduit', 'libelleProduit', 'prix', 'stock', 'categorie', 'dateCreation', 'actions'];
   protected readonly rows = signal<Produit[]>([]);
   protected readonly loading = signal(false);
   protected readonly filter = signal('');
   protected readonly filtered = computed(() =>
-    this.rows().filter((p) => matches(this.filter(), p.codeProduit, p.libelleProduit)),
+    this.rows().filter((p) => matches(this.filter(), p.codeProduit, p.libelleProduit, p.libelleStock, p.libelleCategorie)),
   );
 
   constructor() {
@@ -158,6 +173,36 @@ export class Produits {
       .subscribe({
         next: () => this.done(`${p.codeProduit} affecté au stock`),
         error: (err) => this.notifier.error("Affectation au stock", err),
+      });
+  }
+
+  /** #71: the CQRS command of Phase 7 (PUT /produit/assignProduitToCategorie/{id}/{idCategorie}) */
+  assignCategorie(p: Produit): void {
+    this.api
+      .categories()
+      .pipe(
+        switchMap((categories) =>
+          openForm(this.dialog, {
+            title: `Affecter ${p.codeProduit} à une catégorie`,
+            submitLabel: 'Affecter',
+            value: { idCategorieProduit: p.idCategorieProduit ?? null },
+            fields: [
+              {
+                key: 'idCategorieProduit',
+                label: 'Catégorie',
+                type: 'select',
+                required: true,
+                options: categories.map((c) => ({ value: c.idCategorieProduit, label: `${c.codeCategorie} — ${c.libelleCategorie}` })),
+                hint: categories.length ? undefined : "Aucune catégorie : créez-en une dans l'écran Catégories",
+              },
+            ],
+          }),
+        ),
+        switchMap((value) => this.api.assignProduitToCategorie(p.idProduit!, value['idCategorieProduit'] as number)),
+      )
+      .subscribe({
+        next: () => this.done(`${p.codeProduit} affecté à la catégorie`),
+        error: (err) => this.notifier.error('Affectation à la catégorie', err),
       });
   }
 

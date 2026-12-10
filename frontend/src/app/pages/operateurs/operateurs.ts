@@ -9,6 +9,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { finalize, switchMap } from 'rxjs';
 import { AchatApi } from '../../core/achat-api';
+import { Auth } from '../../core/auth';
 import { Operateur, OperateurRequest } from '../../core/models';
 import { Notifier } from '../../core/notifier';
 import { PageHeader } from '../../shared/page-header';
@@ -46,7 +47,9 @@ const EDIT_FIELDS: FieldDef[] = [
           <mat-label>Rechercher</mat-label>
           <input matInput (input)="filter.set($any($event.target).value)" placeholder="nom ou prénom" />
         </mat-form-field>
-        <button mat-flat-button (click)="add()"><mat-icon>add</mat-icon> Nouvel opérateur</button>
+        @if (auth.isAdmin()) {
+          <button mat-flat-button (click)="add()"><mat-icon>add</mat-icon> Nouvel opérateur</button>
+        }
       </app-page-header>
 
       <div class="table-wrap">
@@ -65,8 +68,10 @@ const EDIT_FIELDS: FieldDef[] = [
           <ng-container matColumnDef="actions">
             <th mat-header-cell *matHeaderCellDef></th>
             <td mat-cell *matCellDef="let o" class="actions-cell">
-              <button mat-icon-button matTooltip="Modifier" (click)="edit(o)"><mat-icon>edit</mat-icon></button>
-              <button mat-icon-button matTooltip="Supprimer" (click)="remove(o)"><mat-icon>delete</mat-icon></button>
+              @if (auth.isAdmin()) {
+                <button mat-icon-button matTooltip="Modifier" (click)="edit(o)"><mat-icon>edit</mat-icon></button>
+                <button mat-icon-button matTooltip="Supprimer" (click)="remove(o)"><mat-icon>delete</mat-icon></button>
+              }
             </td>
           </ng-container>
           <tr mat-header-row *matHeaderRowDef="columns"></tr>
@@ -83,6 +88,7 @@ export class Operateurs {
   private readonly api = inject(AchatApi);
   private readonly dialog = inject(MatDialog);
   private readonly notifier = inject(Notifier);
+  protected readonly auth = inject(Auth);
 
   protected readonly columns = ['nom', 'prenom', 'actions'];
   protected readonly rows = signal<Operateur[]>([]);

@@ -82,11 +82,23 @@ class FactureServiceImplIntegrationTest {
         return d;
     }
 
+    /**
+     * #71: an invoice needs a fournisseur and a line (amounts come from the priced lines): one line of 1 x produit
+     * "montant", a produit whose price is its id (produitsAtTheirIdPrice), so the invoice is worth exactly montant.
+     */
     private Facture factureDuFournisseur(long fournisseurId, float montant) {
+        produitsAtTheirIdPrice();
         Facture f = new Facture();
         f.setFournisseurId(fournisseurId);
-        f.setMontantFacture(montant);
+        f.setDetailsFacture(new HashSet<>(List.of(ligne((long) montant, 1, 0))));
         return factureService.addFacture(f);
+    }
+
+    private void produitsAtTheirIdPrice() {
+        when(produitRemote.retrieveProduit(anyLong())).thenAnswer(inv -> {
+            long id = inv.getArgument(0);
+            return produit(id, id);
+        });
     }
 
     private void fournisseurExists() {
@@ -99,9 +111,11 @@ class FactureServiceImplIntegrationTest {
 
     @Test
     void addFactureWithLinesStoresTheLinesAndTheComputedAmounts() {
+        fournisseurExists();
         when(produitRemote.retrieveProduit(1L)).thenReturn(produit(1L, 45.5f));
         when(produitRemote.retrieveProduit(2L)).thenReturn(produit(2L, 120f));
         Facture f = new Facture();
+        f.setFournisseurId(1L);
         f.setDetailsFacture(new HashSet<>(Arrays.asList(ligne(1L, 2, 0), ligne(2L, 1, 10))));
 
         Long id = factureService.addFacture(f).getIdFacture();
@@ -140,8 +154,10 @@ class FactureServiceImplIntegrationTest {
     @Test
     void pendingInvoiceIsStoredWithItsLinesThenCompletedInTheDatabase() {
         // produit-service down at creation time
+        fournisseurExists();
         when(produitRemote.retrieveProduit(1L)).thenThrow(new DependencyUnavailableException("produit-service", null));
         Facture f = new Facture();
+        f.setFournisseurId(1L);
         f.setDetailsFacture(new HashSet<>(Arrays.asList(ligne(1L, 2, 0))));
         Long id = factureService.addFacture(f).getIdFacture();
         flushAndClear();
@@ -165,7 +181,8 @@ class FactureServiceImplIntegrationTest {
 
     @Test
     void assignOperateurStoresTheOperateurIdInTheDatabase() {
-        Long id = factureService.addFacture(new Facture()).getIdFacture();
+        fournisseurExists();
+        Long id = factureDuFournisseur(1L, 100f).getIdFacture();
         OperateurDTO o = new OperateurDTO();
         o.setIdOperateur(5L);
         when(operateurRemote.retrieveOperateur(5L)).thenReturn(o);
@@ -178,7 +195,8 @@ class FactureServiceImplIntegrationTest {
 
     @Test
     void cancelFactureMarksFactureAsArchived() {
-        Long id = factureService.addFacture(new Facture()).getIdFacture();
+        fournisseurExists();
+        Long id = factureDuFournisseur(1L, 100f).getIdFacture();
 
         factureService.cancelFacture(id);
         flushAndClear();
