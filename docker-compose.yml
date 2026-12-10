@@ -1,0 +1,289 @@
+# achat microservices: the whole application in Docker (#70, Phase 8).
+#
+# Two run modes (started by D:\Root\UNI\Work\Microservices\scripts\start-stack.ps1):
+#   Docker mode (demo):  everything below in containers           start-stack.ps1 -Mode docker
+#                        = docker compose up -d --wait  (+ --profile instance2 for the 2nd produit-service)
+#   Jar mode (dev):      only the data services (mysql, axonserver) and the front from this file, the 7 jars on the
+#                        host = docker compose up -d mysql axonserver frontend + java -jar ... (start-stack.ps1)
+# Monitoring (Prometheus, Grafana, Zipkin) stays in toolchain/docker-compose.yml, profile "monitoring", on the same
+# docker network "devops": Zipkin is reached as zipkin:9411; Prometheus finds the services through Eureka.
+#
+# Images: achat/<module>:${ACHAT_TAG} built by scripts\build-images.ps1 from the jars Maven built and tested
+# (docker/service.Dockerfile, frontend/Dockerfile). Never pulled from a registry (pull_policy: never).
+# Secrets: the DB passwords come from .env (gitignored, read by Compose for ${...}); the Config Server's GitHub token
+# from the environment (CONFIG_GIT_TOKEN, set by start-stack.ps1 from the Windows user variable). None in this file.
+# Ports: every port is published on 127.0.0.1 only (Phase 8 decision): nothing is reachable from the network; the
+# browser, Postman and the scripts run on this PC. Containers still reach them through host.docker.internal.
+# Memory: a limit per container (WSL2 = 8 GB in total; ~5.2 GB of limits, ~5.9 GB with instance 2, ~4.1 GB really used);
+# each JVM takes 50 % of its limit as heap, the rest is for metaspace, code cache, threads, buffers (service.Dockerfile).
+# Restart: on-failure: a JVM that exits on OutOfMemoryError is restarted; docker stop / docker kill (the failure and
+# failover demos) are manual stops and are not restarted; nothing starts by itself with Docker Desktop.
+
+name: achat
+
+# Settings shared by the 7 Spring Boot containers
+x-java-service: &java-service
+  pull_policy: never
+  restart: on-failure
+  networks: [devops]
+
+# Addresses of the platform services, as seen from inside the docker network (the jars use the localhost defaults)
+x-platform-env: &platform-env
+  CONFIG_SERVER_URL: http://config-server:8888
+  EUREKA_URL: http://eureka-server:8761/eureka/
+  ZIPKIN_URL: http://zipkin:9411/api/v2/spans
+
+services:
+
+  # ---- Data services (both run modes) -------------------------------------------------------------------------------
+
+  # One MySQL server, one database + one user per microservice (docker/mysql/init/01-databases.sh, run only on an
+  # empty volume). The volume is the one used since Phase 3 (external: Compose never deletes it).
+  # Local setup only (Phase 7): redo log and binlog flushed once per second instead of at every commit; on Docker
+  # Desktop's virtual disk a forced flush cost ~150 ms per commit. Production keeps full durability.
+  mysql:
+    image: mysql:8.4.11
+    container_name: achat-mysql
+    restart: on-failure
+    env_file: .env
+    command: ["--innodb-flush-log-at-trx-commit=2", "--sync-binlog=0"]
+    # #70: time for a clean shutdown on "docker compose stop" (default 10 s, then SIGKILL). Seen: killed after 10 s,
+    # the next start spent 1 min 52 s in InnoDB crash recovery. 60 s: it flushes and stops cleanly.
+    stop_grace_period: 60s
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+    # 768 MB (512 MB until #70): measured 425 MiB of process memory with the 6 services' connection pools + Axon's
+    # token store (performance_schema, buffer pool 128 MB, per-connection buffers); 512 left too little margin
+    mem_limit: 768m
+    # TCP ping (-h 127.0.0.1): the server MySQL runs during the init phase has no TCP, so "healthy" means the real one
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -u root --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      # generous for a start under load (see axonserver below); checked every 2 s meanwhile
+      start_period: 120s
+      start_interval: 2s
+    networks: [devops]
+
+  # Axon Server (Phase 7, moved here from the toolchain compose in #70): event store of produit-service's Produit
+  # aggregate and router of its commands, events and queries. Its volumes are the ones the toolchain compose created
+  # (external): the events must stay consistent with produit_db (read model, id sequence).
+  # LTS line 2025.2 (licence model V1); Docker Hub terms: non-production use only. Dev mode: the event store can be
+  # reset from the UI (never in production). UI + REST + actuator: http://localhost:8024, gRPC: 8124.
+  # AXONIQ_AXONSERVER_HOSTNAME=localhost is what the jars on the host connect to; containers connect to
+  # axonserver:8124 and keep that connection (single node: Axon Server answers "sameConnection", checked with javap).
+  axonserver:
+    image: axoniq/axonserver:2025.2.14-nonroot
+    container_name: axonserver
+    restart: on-failure
+    environment:
+      AXONIQ_AXONSERVER_NAME: axonserver
+      AXONIQ_AXONSERVER_HOSTNAME: localhost
+      AXONIQ_AXONSERVER_STANDALONE: "true"
+      AXONIQ_AXONSERVER_DEVMODE_ENABLED: "true"
+      JAVA_TOOL_OPTIONS: "-Xms256m -Xmx512m"
+    # clean shutdown of its event store and Raft logs (it took ~5 s, the default 10 s leaves no margin)
+    stop_grace_period: 30s
+    ports:
+      - "127.0.0.1:8024:8024"
+      - "127.0.0.1:8124:8124"
+    volumes:
+      - axonserver-data:/axonserver/data
+      - axonserver-events:/axonserver/events
+      - axonserver-log:/axonserver/log
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "-o", "/dev/null", "http://localhost:8024/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      # #70: alone it starts in ~75 s (Phase 7); in the full "compose up" (11 JVMs + MySQL starting together) it took
+      # 180 s and was marked unhealthy at ~150 s (30 s + 12 x 10 s), so produit-service was never started. Failed
+      # checks in the start period do not count; checked every 3 s meanwhile, so "healthy" comes as soon as it answers.
+      start_period: 300s
+      start_interval: 3s
+    networks: [devops]
+
+  # ---- Spring Cloud platform (Docker mode) --------------------------------------------------------------------------
+
+  # Config Server: Git backend (config-repo/ of the development branch on GitHub, token from CONFIG_GIT_TOKEN) by
+  # default; CONFIG_PROFILE=native reads the config-repo/ folder mounted below (offline fallback, uncommitted changes).
+  config-server:
+    <<: *java-service
+    image: achat/config-server:${ACHAT_TAG:-phase-8}
+    container_name: config-server
+    environment:
+      SPRING_PROFILES_ACTIVE: ${CONFIG_PROFILE:-}
+      CONFIG_GIT_TOKEN: ${CONFIG_GIT_TOKEN:-}
+      CONFIG_REPO_LOCATION: file:/config-repo/
+    volumes:
+      - ./config-repo:/config-repo:ro
+    ports:
+      - "127.0.0.1:8888:8888"
+    mem_limit: 384m
+
+  eureka-server:
+    <<: *java-service
+    image: achat/eureka-server:${ACHAT_TAG:-phase-8}
+    container_name: eureka-server
+    environment:
+      EUREKA_HOSTNAME: eureka-server
+    ports:
+      - "127.0.0.1:8761:8761"
+    mem_limit: 384m
+
+  gateway-service:
+    <<: *java-service
+    image: achat/gateway-service:${ACHAT_TAG:-phase-8}
+    container_name: gateway-service
+    environment:
+      <<: *platform-env
+    ports:
+      - "127.0.0.1:8090:8090"
+    mem_limit: 448m
+    depends_on:
+      config-server: {condition: service_healthy}
+      eureka-server: {condition: service_healthy}
+
+  # ---- Business services (Docker mode) ------------------------------------------------------------------------------
+  # <SERVICE>_PROFILES: Spring profiles of one container (start-stack.ps1 -Profiles chaos-monkey / wrong-url sets it
+  # and recreates that container; empty = none). Each service gets its own DB password only.
+
+  produit-service:
+    <<: *java-service
+    image: achat/produit-service:${ACHAT_TAG:-phase-8}
+    container_name: produit-service
+    environment:
+      <<: *platform-env
+      SPRING_PROFILES_ACTIVE: ${PRODUIT_SERVICE_PROFILES:-}
+      PRODUIT_DB_URL: jdbc:mysql://mysql:3306/produit_db?serverTimezone=UTC
+      PRODUIT_DB_PASSWORD: ${PRODUIT_DB_PASSWORD:?PRODUIT_DB_PASSWORD missing in .env}
+      AXON_SERVERS: axonserver:8124
+    ports:
+      - "127.0.0.1:8091:8091"
+    mem_limit: 640m
+    depends_on: &produit-deps
+      config-server: {condition: service_healthy}
+      eureka-server: {condition: service_healthy}
+      mysql: {condition: service_healthy}
+      axonserver: {condition: service_healthy}
+
+  # Phase 5: the 2nd produit-service instance, only with --profile instance2 (start-stack.ps1 -Only produit-service
+  # -Instance 2). It listens on 8191 inside the container too: produit-service's X-Instance-Id header and its Eureka
+  # instance id are built from the port, so the two instances stay distinguishable (lb-check.ps1).
+  produit-service-2:
+    <<: *java-service
+    image: achat/produit-service:${ACHAT_TAG:-phase-8}
+    container_name: produit-service-2
+    profiles: [instance2]
+    environment:
+      <<: *platform-env
+      SERVER_PORT: "8191"
+      SPRING_PROFILES_ACTIVE: ${PRODUIT_SERVICE_2_PROFILES:-}
+      PRODUIT_DB_URL: jdbc:mysql://mysql:3306/produit_db?serverTimezone=UTC
+      PRODUIT_DB_PASSWORD: ${PRODUIT_DB_PASSWORD:?PRODUIT_DB_PASSWORD missing in .env}
+      AXON_SERVERS: axonserver:8124
+    ports:
+      - "127.0.0.1:8191:8191"
+    mem_limit: 640m
+    depends_on: *produit-deps
+
+  fournisseur-service:
+    <<: *java-service
+    image: achat/fournisseur-service:${ACHAT_TAG:-phase-8}
+    container_name: fournisseur-service
+    environment:
+      <<: *platform-env
+      SPRING_PROFILES_ACTIVE: ${FOURNISSEUR_SERVICE_PROFILES:-}
+      FOURNISSEUR_DB_URL: jdbc:mysql://mysql:3306/fournisseur_db?serverTimezone=UTC
+      FOURNISSEUR_DB_PASSWORD: ${FOURNISSEUR_DB_PASSWORD:?FOURNISSEUR_DB_PASSWORD missing in .env}
+    ports:
+      - "127.0.0.1:8092:8092"
+    mem_limit: 512m
+    depends_on: &db-service-deps
+      config-server: {condition: service_healthy}
+      eureka-server: {condition: service_healthy}
+      mysql: {condition: service_healthy}
+
+  operateur-service:
+    <<: *java-service
+    image: achat/operateur-service:${ACHAT_TAG:-phase-8}
+    container_name: operateur-service
+    environment:
+      <<: *platform-env
+      SPRING_PROFILES_ACTIVE: ${OPERATEUR_SERVICE_PROFILES:-}
+      OPERATEUR_DB_URL: jdbc:mysql://mysql:3306/operateur_db?serverTimezone=UTC
+      OPERATEUR_DB_PASSWORD: ${OPERATEUR_DB_PASSWORD:?OPERATEUR_DB_PASSWORD missing in .env}
+    ports:
+      - "127.0.0.1:8093:8093"
+    mem_limit: 512m
+    depends_on: *db-service-deps
+
+  # Calls fournisseur/produit/operateur through Eureka (Feign): no start dependency on them, its Resilience4j
+  # fallbacks cover a dependency that is not up yet (invoice EN_ATTENTE, completed by the job).
+  facture-service:
+    <<: *java-service
+    image: achat/facture-service:${ACHAT_TAG:-phase-8}
+    container_name: facture-service
+    environment:
+      <<: *platform-env
+      SPRING_PROFILES_ACTIVE: ${FACTURE_SERVICE_PROFILES:-}
+      FACTURE_DB_URL: jdbc:mysql://mysql:3306/facture_db?serverTimezone=UTC
+      FACTURE_DB_PASSWORD: ${FACTURE_DB_PASSWORD:?FACTURE_DB_PASSWORD missing in .env}
+    ports:
+      - "127.0.0.1:8094:8094"
+    mem_limit: 512m
+    depends_on: *db-service-deps
+
+  # ---- Front (both run modes) -------------------------------------------------------------------------------------
+  # Angular build served by nginx (frontend/Dockerfile): http://localhost:4200 in both modes (no local npm needed).
+  # nginx forwards /SpringMVC/** to the Gateway (same origin for the browser: no CORS) and resolves its name at request
+  # time with Docker's DNS (127.0.0.11): it starts and serves the UI before the Gateway is up.
+  # Gateway = the gateway-service container (Docker mode), or the jar on the host (jar mode: start-stack.ps1 sets
+  # FRONTEND_BACKEND_HOST=host.docker.internal:8090; Docker's DNS resolves that name, checked in #70).
+  frontend:
+    image: achat/frontend:${ACHAT_TAG:-phase-8}
+    container_name: frontend
+    pull_policy: never
+    restart: on-failure
+    environment:
+      NGINX_RESOLVER: 127.0.0.11
+      BACKEND_HOST: ${FRONTEND_BACKEND_HOST:-gateway-service:8090}
+    ports:
+      - "127.0.0.1:4200:8080"
+    mem_limit: 64m
+    # the image's own check runs every 30 s: checked every 2 s while starting, so "docker compose up --wait" returns
+    # as soon as nginx answers
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
+      start_interval: 2s
+    networks: [devops]
+
+networks:
+  # Created by the toolchain compose (or by start-stack.ps1 if missing): shared with Prometheus, Grafana and Zipkin
+  devops:
+    name: devops
+    external: true
+
+volumes:
+  # Existing volumes, kept across the move to this file (start-stack.ps1 creates them if missing, e.g. on a new PC)
+  mysql-data:
+    name: achat-mysql-data
+    external: true
+  axonserver-data:
+    name: achat-toolchain_axonserver_data
+    external: true
+  axonserver-events:
+    name: achat-toolchain_axonserver_events
+    external: true
+  axonserver-log:
+    name: achat-toolchain_axonserver_log
+    external: true

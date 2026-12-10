@@ -47,12 +47,15 @@ COPY --from=extract /extract/layers/snapshot-dependencies/ ./
 COPY --from=extract /extract/layers/application/ ./
 
 # Read by the JVM at startup (overridable per container, e.g. in docker-compose.yml):
-#  - heap = 70 % of the container's memory limit (Java 21 is container-aware; the default is only 25 %). The
-#    container MUST run with a memory limit (mem_limit in the compose file), or 70 % of the whole Docker VM is
-#    allowed; the rest of the limit is for metaspace, threads and direct buffers.
+#  - heap = 50 % of the container's memory limit (Java 21 is container-aware; the default is only 25 %). The
+#    container MUST run with a memory limit (mem_limit in the compose file), or half of the whole Docker VM is
+#    allowed. The other half is needed: measured in #70, these services use 150-210 MiB outside the heap (metaspace
+#    100-140 MiB, code cache 30-50 MiB, compressed classes, gRPC direct buffers 33 MiB, ~60 thread stacks). With
+#    70 % (first value, #69) a 512 MiB container had ~150 MiB left: a heap growing under load would push it over its
+#    limit and the kernel would kill it (exit 137). 50 % of 512 MiB = 256 MiB, the -Xmx of the jar mode since Phase 2.
 #  - exit on OutOfMemoryError, so Docker restarts the container instead of keeping a broken JVM;
 #  - the business time zone (dates of invoices and produits), as the JVMs of the jar mode run on the PC's zone.
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError -Duser.timezone=Africa/Tunis" \
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=50 -XX:+ExitOnOutOfMemoryError -Duser.timezone=Africa/Tunis" \
     HEALTH_PORT=${PORT} \
     HEALTH_PATH=${HEALTH_PATH}
 
