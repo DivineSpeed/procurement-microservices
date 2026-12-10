@@ -91,6 +91,19 @@ class FactureServiceImplMockitoTest {
         return f;
     }
 
+    private static final long FOURNISSEUR_ID = 3L;
+
+    /** #71: what addFacture requires: a fournisseur and at least one line */
+    private static Facture nouvelleFacture(DetailFacture... lignes) {
+        Facture f = factureAvec(lignes);
+        f.setFournisseurId(FOURNISSEUR_ID);
+        return f;
+    }
+
+    private void fournisseurConnu() {
+        when(fournisseurRemote.retrieveFournisseur(FOURNISSEUR_ID)).thenReturn(fournisseur(FOURNISSEUR_ID));
+    }
+
     private void saveReturnsItsArgument() {
         when(factureRepository.save(any(Facture.class))).thenAnswer(inv -> inv.getArgument(0));
     }
@@ -128,43 +141,65 @@ class FactureServiceImplMockitoTest {
     // ---------------------------------------------------------------
 
     @Test
-    void addFactureWithoutLinesKeepsClientAmountsAndCallsNoOtherService() {
+    void addFactureWithoutFournisseurIsRefusedWith400BeforeAnyRemoteCall() {
+        Facture f = factureAvec(ligne(1L, 1, 0));   // no fournisseurId
+
+        BadRequestException e = assertThrows(BadRequestException.class, () -> factureService.addFacture(f));
+
+        assertEquals("fournisseurId is required", e.getMessage());
+        verifyNoInteractions(produitRemote, fournisseurRemote, operateurRemote);
+        verify(factureRepository, never()).save(any());
+    }
+
+    @Test
+    void addFactureWithoutLinesIsRefusedWith400BeforeAnyRemoteCall() {
+        Facture sansLigne = new Facture();
+        sansLigne.setFournisseurId(FOURNISSEUR_ID);
+        Facture listeVide = nouvelleFacture();       // empty set of lines
+        sansLigne.setMontantFacture(100f);           // a client amount alone is not an invoice
+
+        assertThrows(BadRequestException.class, () -> factureService.addFacture(sansLigne));
+        assertThrows(BadRequestException.class, () -> factureService.addFacture(listeVide));
+        verifyNoInteractions(produitRemote, fournisseurRemote, operateurRemote);
+        verify(factureRepository, never()).save(any());
+    }
+
+    @Test
+    void addFactureIgnoresTheClientsIdDatesAndArchiveFlag() {
         saveReturnsItsArgument();
-        Facture f = new Facture();
+        fournisseurConnu();
+        when(produitRemote.retrieveProduit(1L)).thenReturn(produit(1L, 10f));
+        Facture f = nouvelleFacture(ligne(1L, 1, 0));
         f.setIdFacture(7L);   // sent by the client: ignored, "add" always creates
-        f.setMontantFacture(100f);
-        f.setMontantRemise(10f);
         f.setArchivee(true);
 
         Facture saved = factureService.addFacture(f);
 
         assertNull(saved.getIdFacture());
-        assertEquals(100f, saved.getMontantFacture(), 0.001f);
-        assertEquals(10f, saved.getMontantRemise(), 0.001f);
         assertFalse(saved.getArchivee());
         assertNotNull(saved.getDateCreationFacture());
         assertNotNull(saved.getDateDerniereModificationFacture());
-        verifyNoInteractions(produitRemote, fournisseurRemote, operateurRemote);
+        verifyNoInteractions(operateurRemote);
     }
 
     @Test
     void addFactureChecksTheFournisseurThroughFeign() {
         saveReturnsItsArgument();
-        when(fournisseurRemote.retrieveFournisseur(3L)).thenReturn(fournisseur(3L));
-        Facture f = new Facture();
-        f.setFournisseurId(3L);
+        fournisseurConnu();
+        when(produitRemote.retrieveProduit(1L)).thenReturn(produit(1L, 10f));
+        Facture f = nouvelleFacture(ligne(1L, 1, 0));
 
         Facture saved = factureService.addFacture(f);
 
-        assertEquals(3L, saved.getFournisseurId());
-        verify(fournisseurRemote).retrieveFournisseur(3L);
+        assertEquals(FOURNISSEUR_ID, saved.getFournisseurId());
+        verify(fournisseurRemote).retrieveFournisseur(FOURNISSEUR_ID);
     }
 
     @Test
     void addFactureFailsWith404WhenFournisseurIsUnknown() {
         when(fournisseurRemote.retrieveFournisseur(99L))
                 .thenThrow(FeignErrors.notFound("http://fournisseur-service/fournisseur/retrieve-fournisseur/99"));
-        Facture f = new Facture();
+        Facture f = nouvelleFacture(ligne(1L, 1, 0));
         f.setFournisseurId(99L);
 
         NotFoundException e = assertThrows(NotFoundException.class, () -> factureService.addFacture(f));
@@ -176,12 +211,13 @@ class FactureServiceImplMockitoTest {
     @Test
     void addFacturePricesEachLineFromProduitService() {
         saveReturnsItsArgument();
+        fournisseurConnu();
         when(produitRemote.retrieveProduit(1L)).thenReturn(produit(1L, 10f));
         when(produitRemote.retrieveProduit(2L)).thenReturn(produit(2L, 5f));
         DetailFacture l1 = ligne(1L, 3, 10);     // 3 x 10 = 30, remise 10% = 3, total 27
         DetailFacture l2 = ligne(2L, 2, null);   // 2 x 5 = 10, no remise, total 10
-        Facture f = factureAvec(l1, l2);
-        f.setMontantFacture(999f);               // client amounts are replaced when lines are sent
+        Facture f = nouvelleFacture(l1, l2);
+        f.setMontantFacture(999f);               // client amounts are always replaced by the priced lines
         f.setMontantRemise(999f);
 
         Facture saved = factureService.addFacture(f);
@@ -201,9 +237,10 @@ class FactureServiceImplMockitoTest {
 
     @Test
     void addFactureFailsWith404WhenAProduitIsUnknown() {
+        fournisseurConnu();
         when(produitRemote.retrieveProduit(42L))
                 .thenThrow(FeignErrors.notFound("http://produit-service/produit/retrieve-produit/42"));
-        Facture f = factureAvec(ligne(42L, 1, 0));
+        Facture f = nouvelleFacture(ligne(42L, 1, 0));
 
         NotFoundException e = assertThrows(NotFoundException.class, () -> factureService.addFacture(f));
 
@@ -213,9 +250,9 @@ class FactureServiceImplMockitoTest {
 
     @Test
     void addFactureRejectsInvalidLinesBeforeAnyRemoteCall() {
-        Facture sansProduit = factureAvec(ligne(null, 1, 0));
-        Facture quantiteNulle = factureAvec(ligne(1L, 0, 0));
-        Facture remiseTropGrande = factureAvec(ligne(1L, 1, 150));
+        Facture sansProduit = nouvelleFacture(ligne(null, 1, 0));
+        Facture quantiteNulle = nouvelleFacture(ligne(1L, 0, 0));
+        Facture remiseTropGrande = nouvelleFacture(ligne(1L, 1, 150));
 
         assertThrows(BadRequestException.class, () -> factureService.addFacture(sansProduit));
         assertThrows(BadRequestException.class, () -> factureService.addFacture(quantiteNulle));
@@ -236,12 +273,13 @@ class FactureServiceImplMockitoTest {
     @Test
     void produitServiceUnavailableAcceptsTheInvoiceEnAttenteWithoutAmounts() {
         saveReturnsItsArgument();
+        fournisseurConnu();
         // lenient: the lines are a HashSet, line 2 may be priced first and the failure stops before line 1
         lenient().when(produitRemote.retrieveProduit(1L)).thenReturn(produit(1L, 10f));
         when(produitRemote.retrieveProduit(2L)).thenThrow(unavailable("produit-service"));
         DetailFacture l1 = ligne(1L, 3, 0);
         DetailFacture l2 = ligne(2L, 1, 0);
-        Facture f = factureAvec(l1, l2);
+        Facture f = nouvelleFacture(l1, l2);
 
         Facture saved = factureService.addFacture(f);
 
@@ -254,25 +292,27 @@ class FactureServiceImplMockitoTest {
     }
 
     @Test
-    void fournisseurServiceUnavailableAcceptsTheInvoiceEnAttenteAndKeepsTheClientAmounts() {
+    void fournisseurServiceUnavailableAcceptsTheInvoiceEnAttenteWithoutAmounts() {
         saveReturnsItsArgument();
-        when(fournisseurRemote.retrieveFournisseur(3L)).thenThrow(unavailable("fournisseur-service"));
-        Facture f = new Facture();
-        f.setFournisseurId(3L);
+        when(fournisseurRemote.retrieveFournisseur(FOURNISSEUR_ID)).thenThrow(unavailable("fournisseur-service"));
+        Facture f = nouvelleFacture(ligne(1L, 2, 0));
         f.setMontantFacture(500f);
 
         Facture saved = factureService.addFacture(f);
 
         assertEquals(StatutFacture.EN_ATTENTE, saved.getStatut());
-        assertEquals(500f, saved.getMontantFacture(), 0.001f, "no lines: the amounts are the client's");
+        assertTrue(saved.getMotifStatut().contains("fournisseur-service"));
+        assertEquals(0f, saved.getMontantFacture(), 0.001f, "priced later, never the client's amount");
+        verifyNoInteractions(produitRemote);   // the fournisseur is checked first
     }
 
     @Test
     void healthyDependenciesGiveAValidatedInvoice() {
         saveReturnsItsArgument();
+        fournisseurConnu();
         when(produitRemote.retrieveProduit(1L)).thenReturn(produit(1L, 10f));
 
-        Facture saved = factureService.addFacture(factureAvec(ligne(1L, 1, 0)));
+        Facture saved = factureService.addFacture(nouvelleFacture(ligne(1L, 1, 0)));
 
         assertEquals(StatutFacture.VALIDEE, saved.getStatut());
         assertNull(saved.getMotifStatut());
@@ -465,13 +505,12 @@ class FactureServiceImplMockitoTest {
     }
 
     @Test
-    void addFactureWithEmptyLineListBehavesLikeNoLines() {
-        saveReturnsItsArgument();
+    void addFactureWithANullLineListIsRefusedWith400() {
         Facture f = new Facture();
-        f.setDetailsFacture(new HashSet<>());
-        f.setMontantFacture(50f);
+        f.setFournisseurId(FOURNISSEUR_ID);
+        f.setDetailsFacture(null);
 
-        assertEquals(50f, factureService.addFacture(f).getMontantFacture(), 0.001f);
-        verifyNoInteractions(produitRemote);
+        assertThrows(BadRequestException.class, () -> factureService.addFacture(f));
+        verifyNoInteractions(produitRemote, fournisseurRemote);
     }
 }

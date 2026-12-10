@@ -46,6 +46,36 @@ class ProduitMappersTest {
     }
 
     @Test
+    void produitToDtoExposesItsStockAndCategorie() {
+        Stock stock = new Stock();
+        stock.setIdStock(6L);
+        stock.setLibelleStock("Depot");
+        CategorieProduit categorie = new CategorieProduit();
+        categorie.setIdCategorieProduit(3L);
+        categorie.setLibelleCategorie("Informatique");
+        Produit produit = new Produit();
+        produit.setStock(stock);
+        produit.setCategorieProduit(categorie);
+
+        ProduitDTO dto = ProduitMapper.toDTO(produit);
+
+        assertEquals(6L, dto.getIdStock());
+        assertEquals("Depot", dto.getLibelleStock());
+        assertEquals(3L, dto.getIdCategorieProduit());
+        assertEquals("Informatique", dto.getLibelleCategorie());
+    }
+
+    @Test
+    void produitToDtoWithoutStockOrCategorieLeavesThemEmpty() {
+        ProduitDTO dto = ProduitMapper.toDTO(new Produit());
+
+        assertNull(dto.getIdStock());
+        assertNull(dto.getLibelleStock());
+        assertNull(dto.getIdCategorieProduit());
+        assertNull(dto.getLibelleCategorie());
+    }
+
+    @Test
     void produitToDtoExposesTheDates() {
         Date created = new Date();
         Produit produit = new Produit();

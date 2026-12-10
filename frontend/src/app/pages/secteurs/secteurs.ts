@@ -9,6 +9,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { finalize, switchMap } from 'rxjs';
 import { AchatApi } from '../../core/achat-api';
+import { Auth } from '../../core/auth';
 import { SecteurActivite } from '../../core/models';
 import { Notifier } from '../../core/notifier';
 import { PageHeader } from '../../shared/page-header';
@@ -39,7 +40,9 @@ const SECTEUR_FIELDS: FieldDef[] = [
           <mat-label>Rechercher</mat-label>
           <input matInput (input)="filter.set($any($event.target).value)" placeholder="code ou libellé" />
         </mat-form-field>
-        <button mat-flat-button (click)="add()"><mat-icon>add</mat-icon> Nouveau secteur</button>
+        @if (auth.isAdmin()) {
+          <button mat-flat-button (click)="add()"><mat-icon>add</mat-icon> Nouveau secteur</button>
+        }
       </app-page-header>
 
       <div class="table-wrap">
@@ -58,8 +61,10 @@ const SECTEUR_FIELDS: FieldDef[] = [
           <ng-container matColumnDef="actions">
             <th mat-header-cell *matHeaderCellDef></th>
             <td mat-cell *matCellDef="let s" class="actions-cell">
-              <button mat-icon-button matTooltip="Modifier" (click)="edit(s)"><mat-icon>edit</mat-icon></button>
-              <button mat-icon-button matTooltip="Supprimer" (click)="remove(s)"><mat-icon>delete</mat-icon></button>
+              @if (auth.isAdmin()) {
+                <button mat-icon-button matTooltip="Modifier" (click)="edit(s)"><mat-icon>edit</mat-icon></button>
+                <button mat-icon-button matTooltip="Supprimer" (click)="remove(s)"><mat-icon>delete</mat-icon></button>
+              }
             </td>
           </ng-container>
           <tr mat-header-row *matHeaderRowDef="columns"></tr>
@@ -76,6 +81,7 @@ export class Secteurs {
   private readonly api = inject(AchatApi);
   private readonly dialog = inject(MatDialog);
   private readonly notifier = inject(Notifier);
+  protected readonly auth = inject(Auth);
 
   protected readonly columns = ['codeSecteurActivite', 'libelleSecteurActivite', 'actions'];
   protected readonly rows = signal<SecteurActivite[]>([]);

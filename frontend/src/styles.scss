@@ -99,6 +99,12 @@ body {
     background: var(--mat-sys-tertiary-container);
     color: var(--mat-sys-on-tertiary-container);
   }
+
+  /* #71: invoice EN_ATTENTE (a dependency was down; the job completes it) */
+  &.pending {
+    background: #fff3cd;
+    color: #6b4e00;
+  }
 }
 
 .actions-cell {

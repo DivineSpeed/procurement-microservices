@@ -55,6 +55,11 @@ class ApiJsonRoundTripTest {
 	void produitChangeSurvivesItsJson() throws Exception {
 		// ProduitDTO (Lombok, no equals): compared field by field
 		ProduitDTO dto = new ProduitDTO(7L, "P-7", "Ecran", 300f, Date.from(T), Date.from(T));
+		// #71: the read model's stock/categorie travel with the update (read-your-writes answer of the assign commands)
+		dto.setIdCategorieProduit(3L);
+		dto.setLibelleCategorie("Informatique");
+		dto.setIdStock(6L);
+		dto.setLibelleStock("Depot");
 		String json = JSON.writeValueAsString(new ProduitChange(7L, "cmd-1", dto));
 
 		ProduitChange back = JSON.readValue(json, ProduitChange.class);
@@ -63,5 +68,9 @@ class ApiJsonRoundTripTest {
 		assertEquals("cmd-1", back.correlationId());
 		assertEquals("P-7", back.produit().getCodeProduit());
 		assertEquals(Date.from(T), back.produit().getDateCreation());
+		assertEquals(3L, back.produit().getIdCategorieProduit());
+		assertEquals("Informatique", back.produit().getLibelleCategorie());
+		assertEquals(6L, back.produit().getIdStock());
+		assertEquals("Depot", back.produit().getLibelleStock());
 	}
 }

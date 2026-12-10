@@ -10,6 +10,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { ApiStatus } from './core/api-status';
+import { Auth } from './core/auth';
+import { ServicesStatus, shortName } from './core/services-status';
 
 interface NavItem {
   path: string;
@@ -35,6 +37,9 @@ interface NavItem {
 })
 export class App {
   protected readonly apiStatus = inject(ApiStatus);
+  protected readonly servicesStatus = inject(ServicesStatus);
+  protected readonly auth = inject(Auth);
+  protected readonly shortName = shortName;
 
   /** Narrow screens: the sidenav becomes an overlay opened from the menu button. */
   protected readonly compact = toSignal(
@@ -58,5 +63,6 @@ export class App {
 
   constructor() {
     this.apiStatus.start();
+    this.servicesStatus.start();
   }
 }
