@@ -6,9 +6,13 @@ import org.springframework.boot.test.autoconfigure.actuate.observability.AutoCon
 import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static tn.esprit.rh.gateway.JwtTestSupport.bearer;
+import static tn.esprit.rh.gateway.JwtTestSupport.userToken;
 
 /**
  * #51: the Gateway's /actuator/prometheus, with the REAL shared and Gateway configuration (both config-repo files
@@ -28,12 +32,20 @@ class GatewayMetricsTest {
 	@Autowired
 	private WebTestClient client;
 
+	@DynamicPropertySource
+	static void keycloak(DynamicPropertyRegistry registry) {
+		// #13: the Gateway checks the token's signature with JwtTestSupport's keys
+		JwtTestSupport.register(registry);
+	}
+
 	@Test
 	void prometheusEndpointHasPerRouteMetricsAndTheLatencyHistogram() {
 		client.get().uri("/SpringMVC/produit/retrieve-all-produits")
+				.header("Authorization", bearer(userToken()))
 				.exchange()
 				.expectStatus().isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
 
+		// #13: no token: Prometheus' scrape is public (SecurityConfig)
 		String body = client.get().uri("/actuator/prometheus")
 				.exchange()
 				.expectStatus().isOk()
