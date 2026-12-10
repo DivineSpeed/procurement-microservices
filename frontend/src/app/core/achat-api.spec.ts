@@ -68,7 +68,7 @@ describe('AchatApi', () => {
     api.assignProduitToCategorie(7, 3).subscribe();
     const req = http.expectOne('/SpringMVC/produit/assignProduitToCategorie/7/3');
     expect(req.request.method).toBe('PUT');
-    req.flush({ idProduit: 7, codeProduit: 'P7', libelleProduit: 'Clavier', prix: 80, libelleCategorie: 'Informatique' });
+    req.flush(null); // answered once projected, without a body (read-your-writes)
   });
 
   it('creates a facture and keeps the HTTP status (#71: 202 = EN_ATTENTE)', () => {

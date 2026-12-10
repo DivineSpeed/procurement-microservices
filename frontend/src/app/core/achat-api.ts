@@ -39,9 +39,9 @@ export class AchatApi {
   assignProduitToStock(idProduit: number, idStock: number): Observable<void> {
     return this.http.put<void>(`${API}/produit/assignProduitToStock/${idProduit}/${idStock}`, null);
   }
-  /** #71 (endpoint of Phase 7, CQRS command) */
-  assignProduitToCategorie(idProduit: number, idCategorie: number): Observable<Produit> {
-    return this.http.put<Produit>(`${API}/produit/assignProduitToCategorie/${idProduit}/${idCategorie}`, null);
+  /** #71 (endpoint of Phase 7, CQRS command): 200 without a body once projected (202 if the projection is late) */
+  assignProduitToCategorie(idProduit: number, idCategorie: number): Observable<void> {
+    return this.http.put<void>(`${API}/produit/assignProduitToCategorie/${idProduit}/${idCategorie}`, null);
   }
 
   // ---- Stocks --------------------------------------------------------------------
