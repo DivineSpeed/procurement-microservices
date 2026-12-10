@@ -1,11 +1,13 @@
-# Local DevOps toolchain for the achat project.
-#   Core:        docker compose up -d                     (SonarQube + Nexus start first, then Jenkins)
+# Local toolchain of the achat microservices.
+#   CI:          docker compose up -d                     (SonarQube starts first, then Jenkins)
 #   Monitoring:  docker compose --profile monitoring up -d prometheus grafana zipkin
-#                (name the services: a bare "up -d" also starts Jenkins, SonarQube and Nexus, which have no profile)
+#                (name the services: a bare "up -d" also starts Jenkins and SonarQube, which have no profile)
 #   Axon Server: moved to the app compose (../docker-compose.yml, #70); its volumes achat-toolchain_axonserver_* are
 #                kept and used there as external volumes
-# Memory budget (WSL2 = 8 GB): Jenkins 2 GB, SonarQube 2.5 GB, Nexus 2 GB, Prometheus/Grafana 256 MB each,
-# Zipkin 320 MB. The application (../docker-compose.yml) needs ~5-5.6 GB: run it with Jenkins/Sonar/Nexus stopped.
+# #79: Nexus and the ngrok tunnel (GitHub webhook) removed: not required for this project (Phase 9 decisions).
+# Memory budget (WSL2 = 8 GB): Jenkins 3 GB (Maven, the Spring test JVMs and the Sonar scanner run inside it),
+# SonarQube 2.5 GB, Prometheus/Grafana 256 MB each, Zipkin 320 MB. The application (../docker-compose.yml) needs
+# ~5-5.6 GB: run it with Jenkins/SonarQube stopped.
 
 name: achat-toolchain
 
@@ -14,7 +16,7 @@ services:
   jenkins:
     build:
       context: ./jenkins
-    image: achat-jenkins:2.580.1
+    image: achat-jenkins:2.580.3
     container_name: jenkins
     restart: unless-stopped
     ports:
@@ -28,13 +30,11 @@ services:
     volumes:
       - jenkins_home:/var/jenkins_home
       - /var/run/docker.sock:/var/run/docker.sock
-      # Prometheus file_sd targets, written by the pipeline (node IP of the EKS cluster)
-      - ./prometheus/targets:/monitoring/targets
-    mem_limit: 2g
+    # #79: 3 GB (was 2 GB): besides Jenkins itself (heap 768 MB), the pipeline's Maven JVM, the forked Spring test JVMs
+    # and the Sonar scanner run in this container; their heaps are set explicitly in the Jenkinsfile
+    mem_limit: 3g
     depends_on:
       sonarqube:
-        condition: service_healthy
-      nexus:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl -fs -o /dev/null http://localhost:8080/login || exit 1"]
@@ -71,25 +71,6 @@ services:
       start_period: 180s
     networks: [devops]
 
-  nexus:
-    image: sonatype/nexus3:3.96.4
-    container_name: nexus
-    restart: unless-stopped
-    ports:
-      - "8081:8081"
-    environment:
-      INSTALL4J_ADD_VM_PARAMS: "-Xms1g -Xmx1g -XX:MaxDirectMemorySize=512m -Djava.util.prefs.userRoot=/nexus-data/javaprefs"
-    volumes:
-      - nexus_data:/nexus-data
-    mem_limit: 2g
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8081/service/rest/v1/status"]
-      interval: 20s
-      timeout: 10s
-      retries: 20
-      start_period: 300s
-    networks: [devops]
-
   prometheus:
     image: prom/prometheus:v3.13.4
     container_name: prometheus
@@ -106,7 +87,6 @@ services:
       - "9090:9090"
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./prometheus/targets:/etc/prometheus/targets:ro
       - prometheus_data:/prometheus
     mem_limit: 256m
     networks: [devops]
@@ -153,33 +133,6 @@ services:
     mem_limit: 320m
     networks: [devops]
 
-  # Public HTTPS tunnel for the GitHub webhook: https://$NGROK_DOMAIN -> jenkins:8080.
-  # The traffic policy only lets POST /github-webhook/ through (the Jenkins UI stays private).
-  ngrok:
-    image: ngrok/ngrok:3.39.11-alpine
-    container_name: ngrok
-    restart: unless-stopped
-    profiles: [tunnel]
-    command:
-      - http
-      - jenkins:8080
-      # Both values come from toolchain/.env (gitignored). Empty defaults keep `docker compose up`
-      # working for the core services when the tunnel profile is not used.
-      - --url=https://${NGROK_DOMAIN}
-      - --traffic-policy-file=/etc/ngrok/traffic-policy.yml
-      # The agent logs nothing by default: print tunnel status and requests to `docker logs ngrok`
-      - --log=stdout
-      - --log-format=logfmt
-    environment:
-      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN}
-    volumes:
-      - ./ngrok/traffic-policy.yml:/etc/ngrok/traffic-policy.yml:ro
-    mem_limit: 64m
-    depends_on:
-      jenkins:
-        condition: service_healthy
-    networks: [devops]
-
 networks:
   devops:
     name: devops
@@ -189,6 +142,5 @@ volumes:
   sonarqube_data:
   sonarqube_extensions:
   sonarqube_logs:
-  nexus_data:
   prometheus_data:
   grafana_data:

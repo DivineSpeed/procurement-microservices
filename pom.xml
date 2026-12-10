@@ -17,7 +17,6 @@
 	</parent>
 	<groupId>tn.esprit.rh</groupId>
 	<artifactId>achat-microservices</artifactId>
-	<!-- SNAPSHOT: every pipeline run can redeploy to Nexus (release versions cannot be redeployed) -->
 	<version>1.0-SNAPSHOT</version>
 	<packaging>pom</packaging>
 	<name>achat-microservices</name>
@@ -47,9 +46,15 @@
 		     programming model -->
 		<axon-bom.version>4.13.3</axon-bom.version>
 		<jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
-		<sonar-maven-plugin.version>5.8.0.7211</sonar-maven-plugin.version>
+		<sonar-maven-plugin.version>5.9.0.7382</sonar-maven-plugin.version>
 		<!-- Overrides Boot's managed Lombok version; used by the dependency and the annotation processor -->
 		<lombok.version>1.18.42</lombok.version>
+		<!-- #80: JVM options of the forked test JVMs, empty by default (local builds unchanged). The Jenkins pipeline
+		     passes -Dsurefire.jvm.args=-Xmx512m: Maven, the test JVM and Jenkins share the container's 3 GB.
+		     argLine = JaCoCo's agent (prepare-agent fills this property); declared empty so @{argLine} below still
+		     resolves when JaCoCo is skipped (-Djacoco.skip=true) -->
+		<argLine></argLine>
+		<surefire.jvm.args></surefire.jvm.args>
 		<!-- Each module's JaCoCo report, read by the Sonar scanner -->
 		<sonar.coverage.jacoco.xmlReportPaths>${project.build.directory}/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
 	</properties>
@@ -102,18 +107,6 @@
 		</dependencies>
 	</dependencyManagement>
 
-	<distributionManagement>
-		<!-- "nexus" matches the <server> id in ci/settings.xml; the hostname resolves on the compose network -->
-		<repository>
-			<id>nexus</id>
-			<url>http://nexus:8081/repository/maven-releases/</url>
-		</repository>
-		<snapshotRepository>
-			<id>nexus</id>
-			<url>http://nexus:8081/repository/maven-snapshots/</url>
-		</snapshotRepository>
-	</distributionManagement>
-
 	<build>
 		<pluginManagement>
 			<plugins>
@@ -143,6 +136,14 @@
 								<artifactId>lombok</artifactId>
 							</exclude>
 						</excludes>
+					</configuration>
+				</plugin>
+				<!-- #80: tests in a forked JVM with JaCoCo's agent (@{argLine}, late replacement) + the pipeline's heap -->
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-surefire-plugin</artifactId>
+					<configuration>
+						<argLine>@{argLine} ${surefire.jvm.args}</argLine>
 					</configuration>
 				</plugin>
 				<!-- Recent scanner required by SonarQube 26.x; run from this folder: mvnw sonar:sonar -->
