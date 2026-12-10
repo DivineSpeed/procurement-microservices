@@ -19,6 +19,8 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static tn.esprit.rh.gateway.JwtTestSupport.bearer;
+import static tn.esprit.rh.gateway.JwtTestSupport.userToken;
 
 /**
  * #52: the Gateway joins the caller's trace and passes it on. A request arrives with a W3C traceparent header (a
@@ -74,6 +76,8 @@ class GatewayTracePropagationTest {
 	static void oneProduitInstance(DynamicPropertyRegistry registry) {
 		registry.add("spring.cloud.discovery.client.simple.instances.produit-service[0].uri",
 				() -> "http://localhost:" + INSTANCE.getAddress().getPort());
+		// #13: the Gateway checks the token's signature with JwtTestSupport's keys
+		JwtTestSupport.register(registry);
 	}
 
 	@AfterAll
@@ -84,6 +88,7 @@ class GatewayTracePropagationTest {
 	@Test
 	void theRoutedRequestContinuesTheCallersTraceWithTheGatewaysOwnSpan() {
 		client.get().uri("/SpringMVC/produit/retrieve-all-produits")
+				.header("Authorization", bearer(userToken()))
 				.header("traceparent", "00-" + TRACE_ID + "-" + CALLER_SPAN_ID + "-01")
 				.exchange()
 				.expectStatus().isOk();

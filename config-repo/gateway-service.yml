@@ -4,6 +4,19 @@ server:
   port: 8090
 
 spring:
+  # #13: the Gateway checks a JWT issued by Keycloak on every /SpringMVC route (rules in SecurityConfig):
+  #  - signature: Keycloak's public keys, read from the JWKS URL at the first token and cached (Keycloak can be down
+  #    at the Gateway's start). Jar mode: localhost:8180; Docker mode: keycloak:8080 (KEYCLOAK_JWK_SET_URI);
+  #  - issuer: the "iss" claim must be this URL. Keycloak stamps it whoever asks (KC_HOSTNAME), so it is the same in
+  #    both modes. With a jwk-set-uri, Spring Boot only uses issuer-uri for this check (no discovery call, javap);
+  #  - expiry ("exp", "nbf") and the audience: "aud" must contain achat-api (Keycloak's audience mapper on the clients).
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/achat}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/achat/protocol/openid-connect/certs}
+          audiences: achat-api
   # #52: the Gateway is reactive: a request hops between threads, and the trace context lives in the Reactor context,
   # not in a thread-local. "auto" copies it to the thread-locals (log MDC) at every operator, so the Gateway's own log
   # lines carry the traceId/spanId too (default "limited": only in a few places).
@@ -108,3 +121,8 @@ management:
     gateway:
       # read-only: routes can be listed, not modified through the actuator
       access: read-only
+  # #13: Spring Security's own observations (filter chain, authentication, authorization) would add ~5 spans to every
+  # request's trace in Zipkin and their own metrics: off, the request's span already carries the outcome (401/403)
+  observations:
+    enable:
+      spring.security: false

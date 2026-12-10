@@ -3,18 +3,20 @@
 # Two run modes (started by D:\Root\UNI\Work\Microservices\scripts\start-stack.ps1):
 #   Docker mode (demo):  everything below in containers           start-stack.ps1 -Mode docker
 #                        = docker compose up -d --wait  (+ --profile instance2 for the 2nd produit-service)
-#   Jar mode (dev):      only the data services (mysql, axonserver) and the front from this file, the 7 jars on the
-#                        host = docker compose up -d mysql axonserver frontend + java -jar ... (start-stack.ps1)
+#   Jar mode (dev):      only the data services (mysql, axonserver), keycloak and the front from this file, the 7 jars
+#                        on the host = docker compose up -d mysql axonserver keycloak frontend + java -jar ...
+# Keycloak (#13) runs in both modes too: http://localhost:8180.
 # Monitoring (Prometheus, Grafana, Zipkin) stays in toolchain/docker-compose.yml, profile "monitoring", on the same
 # docker network "devops": Zipkin is reached as zipkin:9411; Prometheus finds the services through Eureka.
 #
 # Images: achat/<module>:${ACHAT_TAG} built by scripts\build-images.ps1 from the jars Maven built and tested
 # (docker/service.Dockerfile, frontend/Dockerfile). Never pulled from a registry (pull_policy: never).
-# Secrets: the DB passwords come from .env (gitignored, read by Compose for ${...}); the Config Server's GitHub token
+# Secrets: the DB passwords and Keycloak's secrets come from .env (gitignored, read by Compose for ${...}); the Config Server's GitHub token
 # from the environment (CONFIG_GIT_TOKEN, set by start-stack.ps1 from the Windows user variable). None in this file.
 # Ports: every port is published on 127.0.0.1 only (Phase 8 decision): nothing is reachable from the network; the
 # browser, Postman and the scripts run on this PC. Containers still reach them through host.docker.internal.
-# Memory: a limit per container (WSL2 = 8 GB in total; ~5.2 GB of limits, ~5.9 GB with instance 2, ~4.1 GB really used);
+# Memory: a limit per container (WSL2 = 8 GB in total; ~6.3 GB of limits, ~6.9 GB with instance 2; ~4.3 GB really used
+# with Keycloak);
 # each JVM takes 50 % of its limit as heap, the rest is for metaspace, code cache, threads, buffers (service.Dockerfile).
 # Restart: on-failure: a JVM that exits on OutOfMemoryError is restarted; docker stop / docker kill (the failure and
 # failover demos) are manual stops and are not restarted; nothing starts by itself with Docker Desktop.
@@ -108,6 +110,55 @@ services:
       start_interval: 3s
     networks: [devops]
 
+  # ---- Identity provider (both run modes) ----------------------------------------------------------------------------
+
+  # #13: Keycloak, the OpenID Connect provider of the Gateway's security. Dev mode (start-dev: HTTP, embedded dev-file
+  # database inside the container), local demo only; production = "start" with TLS, an external database and an
+  # optimized build. The realm "achat" (roles admin/user, clients achat-front, achat-scripts, achat-scripts-user, the
+  # demo users) is imported from docker/keycloak/achat-realm.json when the container's database has no such realm
+  # yet: after a change of that file, recreate the container (docker compose up -d --force-recreate keycloak).
+  # Passwords and client secrets are ${...} placeholders in that file, resolved by Keycloak from the environment
+  # below (values in .env, never committed).
+  # KC_HOSTNAME = the URL the browser uses: tokens carry iss=http://localhost:8180/realms/achat whoever asks (browser,
+  # jars, containers), and the Gateway checks that issuer. Containers fetch the signing keys from keycloak:8080.
+  # Admin console: http://localhost:8180/admin (user admin, KEYCLOAK_ADMIN_PASSWORD from .env).
+  keycloak:
+    image: keycloak/keycloak:26.8.2-3
+    container_name: keycloak
+    restart: on-failure
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?KEYCLOAK_ADMIN_PASSWORD missing in .env}
+      KC_HOSTNAME: http://localhost:8180
+      KC_HEALTH_ENABLED: "true"
+      # same lesson as the services (#70): Keycloak's default heap is 70 % of the limit; 50 % of 1 GB = 512 MiB
+      JAVA_OPTS_KC_HEAP: "-XX:MaxRAMPercentage=50 -XX:InitialRAMPercentage=25"
+      # read by the realm file's placeholders at import
+      KC_SCRIPTS_SECRET: ${KC_SCRIPTS_SECRET:?KC_SCRIPTS_SECRET missing in .env}
+      KC_SCRIPTS_USER_SECRET: ${KC_SCRIPTS_USER_SECRET:?KC_SCRIPTS_USER_SECRET missing in .env}
+      ACHAT_ADMIN_PASSWORD: ${ACHAT_ADMIN_PASSWORD:?ACHAT_ADMIN_PASSWORD missing in .env}
+      ACHAT_USER_PASSWORD: ${ACHAT_USER_PASSWORD:?ACHAT_USER_PASSWORD missing in .env}
+    volumes:
+      - ./docker/keycloak:/opt/keycloak/data/import:ro
+    ports:
+      # 8180 on the host: 8080 is Jenkins. The management port 9000 (health) stays inside (9000 = SonarQube on the host)
+      - "127.0.0.1:8180:8080"
+    # 1 GB (768 MB at first in #13: 659 MiB used at rest, 86 %; Quarkus + Infinispan + Hibernate outside the heap)
+    mem_limit: 1g
+    stop_grace_period: 30s
+    # No curl in the image (minimal UBI): bash's /dev/tcp on the management port, as in Keycloak's docs
+    healthcheck:
+      test: ["CMD", "bash", "-c", "{ printf 'HEAD /health/ready HTTP/1.0\\r\\n\\r\\n' >&0; grep -q 'HTTP/1.0 200'; } 0<>/dev/tcp/localhost/9000"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      # start-dev rebuilds Keycloak's configuration at every start: measured 4 min in a full "compose up" (11
+      # containers starting together), 45 s of it after the build. Failures in the start period do not count.
+      start_period: 420s
+      start_interval: 3s
+    networks: [devops]
+
   # ---- Spring Cloud platform (Docker mode) --------------------------------------------------------------------------
 
   # Config Server: Git backend (config-repo/ of the development branch on GitHub, token from CONFIG_GIT_TOKEN) by
@@ -142,6 +193,8 @@ services:
     container_name: gateway-service
     environment:
       <<: *platform-env
+      # #13: the signing keys of Keycloak, from inside the docker network (the issuer stays http://localhost:8180/...)
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/achat/protocol/openid-connect/certs
     ports:
       - "127.0.0.1:8090:8090"
     mem_limit: 448m
