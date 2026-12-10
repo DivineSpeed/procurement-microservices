@@ -5,10 +5,13 @@ server {
     server_name _;
     root /usr/share/nginx/html;
     index index.html;
+    # #70: "Content-Type: text/html; charset=utf-8" (the page is UTF-8; without it, clients that ignore the <meta>
+    # tag, e.g. PowerShell 5.1, decode it as ISO-8859-1)
+    charset utf-8;
 
     # The backend name is resolved at request time (resolver + variable in proxy_pass), not at startup:
-    # nginx starts and serves the UI even if the backend Service does not exist yet (any start order),
-    # and follows the Service if its IP changes.
+    # nginx starts and serves the UI even if the Gateway does not exist yet (any start order),
+    # and follows it if its IP changes (container recreated, Kubernetes Service).
     resolver ${NGINX_RESOLVER} valid=10s ipv6=off;
     set $backend "http://${BACKEND_HOST}";
 
@@ -19,7 +22,8 @@ server {
         return 200 "ok\n";
     }
 
-    # REST API -> Spring Boot (same origin for the browser: no CORS)
+    # REST API -> the API Gateway (#70), which routes /SpringMVC/<resource>/** to the microservices
+    # (same origin for the browser: no CORS)
     location /SpringMVC/ {
         proxy_pass $backend;
         proxy_set_header Host $host;
