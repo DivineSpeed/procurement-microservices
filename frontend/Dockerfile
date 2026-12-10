@@ -25,7 +25,7 @@ LABEL org.opencontainers.image.title="achat-frontend" \
 
 # #70: the backend is the API Gateway (the monolith achat-service:8089 is gone since Phase 3).
 # Defaults for Docker Compose (../docker-compose.yml): Docker's embedded DNS + the Gateway's container name.
-# Kubernetes (Phase 10) overrides both: NGINX_RESOLVER=kube-dns.kube-system.svc.cluster.local and the Gateway Service.
+# Another platform overrides both (e.g. Kubernetes: NGINX_RESOLVER=kube-dns.kube-system.svc.cluster.local, the Gateway Service).
 ENV NGINX_RESOLVER=127.0.0.11 \
     BACKEND_HOST=gateway-service:8090
 
