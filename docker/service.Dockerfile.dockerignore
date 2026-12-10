@@ -1,0 +1,5 @@
+# Ignore file of docker/service.Dockerfile (BuildKit reads <Dockerfile>.dockerignore next to the Dockerfile, whatever
+# the build context). Context = a module folder: only its built jar is sent to the builder, not src/ or the other
+# target/ files (test reports, classes).
+*
+!target/*.jar
