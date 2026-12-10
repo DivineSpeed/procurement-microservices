@@ -1,0 +1,211 @@
+{
+  "realm": "achat",
+  "displayName": "Achat",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "bruteForceProtected": true,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "roles": {
+    "realm": [
+      {
+        "name": "admin",
+        "description": "Everything: every write of every microservice, plus the Gateway's /actuator/gateway/** and /actuator/refresh"
+      },
+      {
+        "name": "user",
+        "description": "Daily work: read everything, create factures and reglements"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "achat-front",
+      "name": "Achat front (Angular)",
+      "description": "Public client of the Angular front: Authorization Code + PKCE (S256), no secret in the browser",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "frontchannelLogout": true,
+      "rootUrl": "http://localhost:4200",
+      "baseUrl": "/",
+      "redirectUris": [
+        "http://localhost:4200/*",
+        "https://oauth.pstmn.io/v1/callback"
+      ],
+      "webOrigins": [
+        "http://localhost:4200"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:4200/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience achat-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "achat-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "achat-scripts",
+      "name": "Achat check scripts (admin)",
+      "description": "Confidential client of the check scripts: client credentials, service account with the admin role",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${KC_SCRIPTS_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "attributes": {
+        "access.token.lifespan": "3600"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience achat-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "achat-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "achat-scripts-user",
+      "name": "Achat check scripts (user)",
+      "description": "Confidential client of the check scripts: client credentials, service account with the user role (403 checks)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${KC_SCRIPTS_USER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "attributes": {
+        "access.token.lifespan": "3600"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience achat-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "achat-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "scopeMappings": [
+    {
+      "client": "achat-front",
+      "roles": [
+        "admin",
+        "user"
+      ]
+    },
+    {
+      "client": "achat-scripts",
+      "roles": [
+        "admin"
+      ]
+    },
+    {
+      "client": "achat-scripts-user",
+      "roles": [
+        "user"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "achat-admin",
+      "enabled": true,
+      "email": "achat-admin@achat.test",
+      "emailVerified": true,
+      "firstName": "Amira",
+      "lastName": "Admin",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${ACHAT_ADMIN_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "admin",
+        "default-roles-achat"
+      ]
+    },
+    {
+      "username": "achat-user",
+      "enabled": true,
+      "email": "achat-user@achat.test",
+      "emailVerified": true,
+      "firstName": "Youssef",
+      "lastName": "User",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${ACHAT_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "user",
+        "default-roles-achat"
+      ]
+    },
+    {
+      "username": "service-account-achat-scripts",
+      "enabled": true,
+      "serviceAccountClientId": "achat-scripts",
+      "realmRoles": [
+        "admin"
+      ]
+    },
+    {
+      "username": "service-account-achat-scripts-user",
+      "enabled": true,
+      "serviceAccountClientId": "achat-scripts-user",
+      "realmRoles": [
+        "user"
+      ]
+    }
+  ]
+}

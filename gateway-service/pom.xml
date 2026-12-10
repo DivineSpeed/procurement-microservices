@@ -33,6 +33,13 @@
 			<groupId>org.springframework.cloud</groupId>
 			<artifactId>spring-cloud-starter-config</artifactId>
 		</dependency>
+		<!-- #13: the Gateway is an OAuth2 resource server: Spring Security (WebFlux) + JWT validation (Nimbus JOSE + JWT).
+		     Tokens are issued by Keycloak; their signature is checked with Keycloak's public keys (JWKS), then the issuer,
+		     the expiry and the audience. Spring Security 6.5.11 from the Spring Boot BOM. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
+		</dependency>
 		<!-- /actuator/health, /actuator/gateway/routes, /actuator/refresh -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

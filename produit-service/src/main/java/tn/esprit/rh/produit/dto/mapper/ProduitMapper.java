@@ -21,6 +21,15 @@ public class ProduitMapper {
         dto.setPrix(produit.getPrix());
         dto.setDateCreation(produit.getDateCreation());
         dto.setDateDerniereModification(produit.getDateDerniereModification());
+        // #71: the read model's relations, flattened (the front shows them; facture-service's Feign client ignores them)
+        if (produit.getStock() != null) {
+            dto.setIdStock(produit.getStock().getIdStock());
+            dto.setLibelleStock(produit.getStock().getLibelleStock());
+        }
+        if (produit.getCategorieProduit() != null) {
+            dto.setIdCategorieProduit(produit.getCategorieProduit().getIdCategorieProduit());
+            dto.setLibelleCategorie(produit.getCategorieProduit().getLibelleCategorie());
+        }
         return dto;
     }
 }

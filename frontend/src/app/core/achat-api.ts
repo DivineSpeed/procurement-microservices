@@ -1,10 +1,12 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   CategorieProduit,
   Facture,
+  FactureRequest,
   Fournisseur,
+  GatewayStatus,
   Operateur,
   OperateurRequest,
   Produit,
@@ -36,6 +38,10 @@ export class AchatApi {
   }
   assignProduitToStock(idProduit: number, idStock: number): Observable<void> {
     return this.http.put<void>(`${API}/produit/assignProduitToStock/${idProduit}/${idStock}`, null);
+  }
+  /** #71 (endpoint of Phase 7, CQRS command): 200 without a body once projected (202 if the projection is late) */
+  assignProduitToCategorie(idProduit: number, idCategorie: number): Observable<void> {
+    return this.http.put<void>(`${API}/produit/assignProduitToCategorie/${idProduit}/${idCategorie}`, null);
   }
 
   // ---- Stocks --------------------------------------------------------------------
@@ -115,8 +121,15 @@ export class AchatApi {
   factures(): Observable<Facture[]> {
     return this.http.get<Facture[]>(`${API}/facture/retrieve-all-factures`);
   }
-  addFacture(f: Facture): Observable<Facture> {
-    return this.http.post<Facture>(`${API}/facture/add-facture`, f);
+  retrieveFacture(id: number): Observable<Facture> {
+    return this.http.get<Facture>(`${API}/facture/retrieve-facture/${id}`);
+  }
+  /**
+   * #71: the whole response, for its status: 200 = priced and VALIDEE, 202 = accepted EN_ATTENTE (a dependency is
+   * down; facture-service's job completes it within ~30 s of its return).
+   */
+  addFacture(f: FactureRequest): Observable<HttpResponse<Facture>> {
+    return this.http.post<Facture>(`${API}/facture/add-facture`, f, { observe: 'response' });
   }
   cancelFacture(id: number): Observable<void> {
     return this.http.put<void>(`${API}/facture/cancel-facture/${id}`, null);
@@ -139,5 +152,10 @@ export class AchatApi {
   /** Dates as yyyy-MM-dd. */
   chiffreAffaire(start: string, end: string): Observable<number> {
     return this.http.get<number>(`${API}/reglement/getChiffreAffaireEntreDeuxDate/${start}/${end}`);
+  }
+
+  // ---- Statut des microservices (Gateway, #71) -------------------------------------
+  status(): Observable<GatewayStatus> {
+    return this.http.get<GatewayStatus>(`${API}/status`);
   }
 }

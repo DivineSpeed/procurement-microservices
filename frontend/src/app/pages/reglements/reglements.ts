@@ -9,6 +9,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { finalize, switchMap } from 'rxjs';
 import { AchatApi } from '../../core/achat-api';
+import { Auth } from '../../core/auth';
 import { Reglement } from '../../core/models';
 import { Notifier } from '../../core/notifier';
 import { PageHeader } from '../../shared/page-header';
@@ -34,7 +35,9 @@ import { matches, openForm } from '../../shared/crud';
           <mat-label>Rechercher</mat-label>
           <input matInput (input)="filter.set($any($event.target).value)" placeholder="n° de facture" />
         </mat-form-field>
-        <button mat-flat-button (click)="add()"><mat-icon>add</mat-icon> Nouveau règlement</button>
+        @if (auth.canCreateFacturesAndReglements()) {
+          <button mat-flat-button (click)="add()"><mat-icon>add</mat-icon> Nouveau règlement</button>
+        }
       </app-page-header>
 
       <div class="table-wrap">
@@ -86,6 +89,7 @@ export class Reglements {
   private readonly api = inject(AchatApi);
   private readonly dialog = inject(MatDialog);
   private readonly notifier = inject(Notifier);
+  protected readonly auth = inject(Auth);
 
   protected readonly columns = ['idReglement', 'factureId', 'montantPaye', 'montantRestant', 'dateReglement', 'payee'];
   protected readonly rows = signal<Reglement[]>([]);

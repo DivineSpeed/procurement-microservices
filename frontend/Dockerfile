@@ -1,8 +1,9 @@
 # Angular frontend image: build + unit tests in Node, served by unprivileged nginx (non-root, port 8080).
-# Versions pinned (each released at least 2 weeks before 27/10/2026).
+# Versions pinned (each released at least 2 weeks before its pin; updated in #70: node 24.22.3 of 11/11/2026,
+# nginx-unprivileged 1.30.6 of 19/10/2026).
 
 # ---- Stage 1: install, test, build -------------------------------------------------------------
-FROM node:24.21.0-alpine AS build
+FROM node:24.22.3-alpine AS build
 WORKDIR /app
 ENV NG_CLI_ANALYTICS=false
 
@@ -16,15 +17,17 @@ RUN npx ng test --watch=false
 RUN npx ng build --configuration production
 
 # ---- Stage 2: serve ---------------------------------------------------------------------------
-FROM nginxinc/nginx-unprivileged:1.30.5-alpine
+FROM nginxinc/nginx-unprivileged:1.30.6-alpine
 
 LABEL org.opencontainers.image.title="achat-frontend" \
-      org.opencontainers.image.description="Angular frontend of the achat app (DevOps project GL5-G1)" \
-      org.opencontainers.image.source="https://github.com/DivineSpeed/GL5-G1-Achat"
+      org.opencontainers.image.description="Angular frontend of the achat microservices (DS Microservices GL5)" \
+      org.opencontainers.image.source="https://github.com/DivineSpeed/achat-microservices"
 
-# Defaults for Kubernetes (namespace achat); override with -e for a local docker run
-ENV NGINX_RESOLVER=kube-dns.kube-system.svc.cluster.local \
-    BACKEND_HOST=achat-service.achat.svc.cluster.local:8089
+# #70: the backend is the API Gateway (the monolith achat-service:8089 is gone since Phase 3).
+# Defaults for Docker Compose (../docker-compose.yml): Docker's embedded DNS + the Gateway's container name.
+# Kubernetes (Phase 10) overrides both: NGINX_RESOLVER=kube-dns.kube-system.svc.cluster.local and the Gateway Service.
+ENV NGINX_RESOLVER=127.0.0.11 \
+    BACKEND_HOST=gateway-service:8090
 
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist/frontend/browser /usr/share/nginx/html

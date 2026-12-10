@@ -7,9 +7,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static tn.esprit.rh.gateway.JwtTestSupport.adminToken;
+import static tn.esprit.rh.gateway.JwtTestSupport.bearer;
+import static tn.esprit.rh.gateway.JwtTestSupport.userToken;
 
 /**
  * Starts the Gateway without Config Server and Eureka, with the REAL routes: config-repo/gateway-service.yml is
@@ -29,9 +34,16 @@ class GatewayRoutingTest {
 	@Autowired
 	private WebTestClient client;
 
+	@DynamicPropertySource
+	static void keycloak(DynamicPropertyRegistry registry) {
+		// #13: the Gateway checks the token's signature with JwtTestSupport's keys (security itself: GatewaySecurityTest)
+		JwtTestSupport.register(registry);
+	}
+
 	@Test
 	void oneRoutePerServiceAndNoMoreMonolith() {
 		client.get().uri("/actuator/gateway/routes")
+				.header("Authorization", bearer(adminToken()))   // #13: admin only
 				.exchange()
 				.expectStatus().isOk()
 				.expectBody(String.class)
@@ -56,6 +68,7 @@ class GatewayRoutingTest {
 	})
 	void everyFrontPathGoesToTheLoadBalancer(String path) {
 		client.get().uri(path)
+				.header("Authorization", bearer(userToken()))
 				.exchange()
 				.expectStatus().isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
 	}
@@ -63,6 +76,7 @@ class GatewayRoutingTest {
 	@Test
 	void frontReadinessIsAnsweredByTheGatewayItself() {
 		// forward:/actuator/health/readiness: handled by the Gateway's own actuator, no service involved
+		// #13: public, no token (the front's status chip polls it before any login)
 		client.get().uri("/SpringMVC/actuator/health/readiness")
 				.exchange()
 				.expectStatus().isOk()
@@ -73,6 +87,7 @@ class GatewayRoutingTest {
 	@Test
 	void servicesActuatorsAreNotRouted() {
 		client.get().uri("/SpringMVC/actuator/env")
+				.header("Authorization", bearer(userToken()))
 				.exchange()
 				.expectStatus().isNotFound();
 	}
@@ -80,6 +95,7 @@ class GatewayRoutingTest {
 	@Test
 	void unknownPathIsNotRouted() {
 		client.get().uri("/unknown")
+				.header("Authorization", bearer(userToken()))   // without a token: 401 (GatewaySecurityTest)
 				.exchange()
 				.expectStatus().isNotFound();
 	}

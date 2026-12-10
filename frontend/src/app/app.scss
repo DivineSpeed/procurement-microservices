@@ -60,6 +60,37 @@
   }
 }
 
+/* #71: per-service chips (same look as the API chip, smaller) */
+.service-chips {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.service-chip {
+  padding: 2px 10px;
+  font: var(--mat-sys-label-medium);
+}
+
+/* #71: the logged-in user and their role */
+.user {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+
+  .role {
+    padding: 1px 8px;
+    border-radius: 999px;
+    font: var(--mat-sys-label-small);
+    background: rgb(255 255 255 / 20%);
+
+    &.admin {
+      background: #ffb300;
+      color: #3e2700;
+    }
+  }
+}
+
 .shell {
   flex: 1 1 auto;
 }
@@ -71,6 +102,13 @@
 
 @media (max-width: 599px) {
   .topbar .subtitle {
+    display: none;
+  }
+}
+
+@media (max-width: 1279px) {
+  .service-chips,
+  .user-name {
     display: none;
   }
 }

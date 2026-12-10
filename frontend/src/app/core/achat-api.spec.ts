@@ -63,4 +63,30 @@ describe('AchatApi', () => {
     api.pourcentageRecouvrement('2026-01-01', '2026-12-31').subscribe();
     http.expectOne('/SpringMVC/facture/pourcentageRecouvrement/2026-01-01/2026-12-31').flush(75);
   });
+
+  it('assigns a produit to a categorie (#71, CQRS command of Phase 7)', () => {
+    api.assignProduitToCategorie(7, 3).subscribe();
+    const req = http.expectOne('/SpringMVC/produit/assignProduitToCategorie/7/3');
+    expect(req.request.method).toBe('PUT');
+    req.flush(null); // answered once projected, without a body (read-your-writes)
+  });
+
+  it('creates a facture and keeps the HTTP status (#71: 202 = EN_ATTENTE)', () => {
+    let status = 0;
+    const body = { fournisseurId: 4, detailsFacture: [{ produitId: 1, qteCommandee: 2, pourcentageRemise: 0 }] };
+    api.addFacture(body).subscribe((response) => (status = response.status));
+    const req = http.expectOne('/SpringMVC/facture/add-facture');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual(body);
+    req.flush({ idFacture: 12, statut: 'EN_ATTENTE', montantFacture: 0, montantRemise: 0 }, { status: 202, statusText: 'Accepted' });
+    expect(status).toBe(202);
+  });
+
+  it('reads one facture and the services status (#71)', () => {
+    api.retrieveFacture(12).subscribe();
+    http.expectOne('/SpringMVC/facture/retrieve-facture/12').flush({ idFacture: 12, montantFacture: 0, montantRemise: 0 });
+
+    api.status().subscribe();
+    http.expectOne('/SpringMVC/status').flush({ checkedAt: '2026-12-10T10:00:00Z', services: [] });
+  });
 });

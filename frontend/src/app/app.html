@@ -10,11 +10,35 @@
     class="api-chip"
     [class.up]="apiStatus.state() === 'up'"
     [class.down]="apiStatus.state() === 'down'"
-    matTooltip="État de l'API Spring Boot et de sa base de données (vérifié toutes les 15 s)"
+    matTooltip="API Gateway (point d'entrée unique), vérifiée toutes les 15 s"
   >
     <span class="dot"></span>
     API {{ apiStatus.state() === 'up' ? 'disponible' : apiStatus.state() === 'down' ? 'indisponible' : '…' }}
   </span>
+  <!-- #71: one chip per microservice: its instances registered UP in Eureka (GET /SpringMVC/status) -->
+  @if (servicesStatus.services(); as services) {
+    <span class="service-chips">
+      @for (s of services; track s.name) {
+        <span
+          class="api-chip service-chip"
+          [class.up]="s.instances > 0"
+          [class.down]="s.instances === 0"
+          [matTooltip]="s.name + ' : ' + s.instances + ' instance(s) dans Eureka' + (s.ports.length ? ' (ports ' + s.ports.join(', ') + ')' : '')"
+        >
+          <span class="dot"></span>{{ shortName(s.name) }}@if (s.instances > 1) { ×{{ s.instances }} }
+        </span>
+      }
+    </span>
+  }
+  <!-- #71: the logged-in user (Keycloak) -->
+  <span class="user" [matTooltip]="'Connecté avec Keycloak (realm achat) : ' + auth.username()">
+    <mat-icon>account_circle</mat-icon>
+    <span class="user-name">{{ auth.displayName() }}</span>
+    <span class="role" [class.admin]="auth.isAdmin()">{{ auth.roleLabel() }}</span>
+  </span>
+  <button mat-icon-button matTooltip="Se déconnecter" aria-label="Se déconnecter" (click)="auth.logout()">
+    <mat-icon>logout</mat-icon>
+  </button>
 </mat-toolbar>
 
 <mat-sidenav-container class="shell">

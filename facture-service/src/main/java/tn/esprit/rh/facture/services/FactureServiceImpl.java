@@ -74,6 +74,7 @@ public class FactureServiceImpl implements IFactureService {
 	public Facture addFacture(Facture f) {
 		log.info("Adding facture: fournisseurId={}, {} line(s)", f.getFournisseurId(),
 				f.getDetailsFacture() == null ? 0 : f.getDetailsFacture().size());
+		requireFournisseurAndLines(f);
 		validateLines(f.getDetailsFacture());
 		Date now = new Date();
 		f.setIdFacture(null);   // "add" always creates (an id sent by the client would overwrite an existing invoice)
@@ -150,6 +151,21 @@ public class FactureServiceImpl implements IFactureService {
 		Set<DetailFacture> lignes = f.getDetailsFacture();
 		if (lignes != null && !lignes.isEmpty()) {
 			priceLines(f, lignes);
+		}
+	}
+
+	/**
+	 * #71: an invoice is for one fournisseur and has at least one line (decision of #24, applied once the Angular form
+	 * sends them). Refused with 400 before any remote call. The amounts always come from the lines, priced by
+	 * produit-service, never from the client. Invoices created before keep working (the job and the reads do not
+	 * require them).
+	 */
+	private static void requireFournisseurAndLines(Facture f) {
+		if (f.getFournisseurId() == null) {
+			throw new BadRequestException("fournisseurId is required");
+		}
+		if (f.getDetailsFacture() == null || f.getDetailsFacture().isEmpty()) {
+			throw new BadRequestException("An invoice needs at least one line (produitId, qteCommandee)");
 		}
 	}
 
