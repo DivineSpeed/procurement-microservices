@@ -47,7 +47,7 @@
 		     programming model -->
 		<axon-bom.version>4.13.3</axon-bom.version>
 		<jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
-		<sonar-maven-plugin.version>5.8.0.7211</sonar-maven-plugin.version>
+		<sonar-maven-plugin.version>5.9.0.7382</sonar-maven-plugin.version>
 		<!-- Overrides Boot's managed Lombok version; used by the dependency and the annotation processor -->
 		<lombok.version>1.18.42</lombok.version>
 		<!-- Each module's JaCoCo report, read by the Sonar scanner -->

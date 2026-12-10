@@ -63,4 +63,4 @@ scrape_configs:
           instance: axonserver
 
   # The DevOps project's "achat-app" job (the monolith on EKS, file_sd targets written by the Jenkins pipeline) was
-  # removed in #51: the monolith no longer exists. Phase 10 adds the Kubernetes targets of the microservices.
+  # removed in #51: the monolith no longer exists. No Kubernetes deployment in this project (#79: Phase 10 not required).
