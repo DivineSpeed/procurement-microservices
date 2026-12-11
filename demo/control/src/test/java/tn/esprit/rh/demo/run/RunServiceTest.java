@@ -117,6 +117,46 @@ class RunServiceTest {
 	}
 
 	@Test
+	void runsEveryPartEvenAfterAFailedOne() throws Exception {
+		DemoAction broken = new TestAction() {
+			@Override
+			public void run(RunContext context) {
+				context.step("casse", step -> {
+					throw new IllegalStateException("panne");
+				});
+			}
+		};
+		DemoAction good = new TestAction() {
+			@Override
+			public String title() {
+				return "Bon";
+			}
+
+			@Override
+			public void run(RunContext context) {
+				context.step("marche", step -> null);
+			}
+		};
+		RunService service = service(new TestAction() {
+			@Override
+			public void run(RunContext context) {
+				// only its parts
+			}
+
+			@Override
+			public List<DemoAction> parts() {
+				return List.of(broken, good);
+			}
+		});
+
+		service.start("test");
+		Run run = finishedRun();
+		assertThat(run.status()).isEqualTo(Step.Status.FAIL);
+		assertThat(run.steps()).extracting(Step::group).containsExactly("Test", "Bon");
+		assertThat(run.steps()).extracting(Step::status).containsExactly(Step.Status.FAIL, Step.Status.PASS);
+	}
+
+	@Test
 	void oneRunAtATime() throws Exception {
 		CountDownLatch release = new CountDownLatch(1);
 		RunService service = service(new TestAction() {

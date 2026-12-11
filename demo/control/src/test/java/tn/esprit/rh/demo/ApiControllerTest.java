@@ -7,6 +7,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tn.esprit.rh.demo.live.EventHub;
 import tn.esprit.rh.demo.overview.Overview;
+import tn.esprit.rh.demo.overview.ResilienceConfig;
 import tn.esprit.rh.demo.run.RunService;
 
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -25,6 +26,8 @@ class ApiControllerTest {
 	private RunService runs;
 	@MockitoBean
 	private Overview overview;
+	@MockitoBean
+	private ResilienceConfig resilienceConfig;
 
 	@Test
 	void anActionNeedsTheConsoleHeader() throws Exception {

@@ -1,17 +1,15 @@
 package tn.esprit.rh.demo.run;
 
 import org.springframework.stereotype.Component;
-import tn.esprit.rh.demo.DemoProperties;
 import tn.esprit.rh.demo.Topology;
 import tn.esprit.rh.demo.docker.DockerCli;
 import tn.esprit.rh.demo.http.GatewayClient;
-import tn.esprit.rh.demo.http.Http;
 import tn.esprit.rh.demo.live.EurekaRegistry;
+import tn.esprit.rh.demo.scenario.ChaosMonkey;
 
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 /** The "Retour à la normale" button: whatever the state, back to a working system. Safe to run at any time. */
 @Component
@@ -22,18 +20,15 @@ public class BackToNormal implements DemoAction {
 			"facture/retrieve-all-factures");
 
 	private final DockerCli docker;
-	private final Http http;
 	private final GatewayClient gateway;
 	private final EurekaRegistry eureka;
-	private final DemoProperties properties;
+	private final ChaosMonkey chaos;
 
-	public BackToNormal(DockerCli docker, Http http, GatewayClient gateway, EurekaRegistry eureka,
-						DemoProperties properties) {
+	public BackToNormal(DockerCli docker, GatewayClient gateway, EurekaRegistry eureka, ChaosMonkey chaos) {
 		this.docker = docker;
-		this.http = http;
 		this.gateway = gateway;
 		this.eureka = eureka;
-		this.properties = properties;
+		this.chaos = chaos;
 	}
 
 	@Override
@@ -53,7 +48,8 @@ public class BackToNormal implements DemoAction {
 				step -> startAll(context, step, Topology.PLATFORM, Duration.ofMinutes(8)));
 		context.step("Démarrer la Gateway, les microservices et le front",
 				step -> startAll(context, step, Topology.APPLICATION, Duration.ofMinutes(3)));
-		context.step("Désactiver les pannes Chaos Monkey", step -> {
+		context.step("Retirer les pannes injectées", step -> {
+			docker.remove(Topology.BAD_FACTURE);
 			step.detail(faultsOff());
 			return null;
 		});
@@ -92,17 +88,9 @@ public class BackToNormal implements DemoAction {
 	}
 
 	private String faultsOff() {
-		int count = 0;
-		for (String url : properties.produitUrls()) {
-			Http.Answer answer = http.call("POST", url + "/actuator/chaosmonkey/assaults",
-					Map.of("latencyActive", false, "exceptionsActive", false, "killApplicationActive", false),
-					Map.of(), Duration.ofSeconds(5));
-			if (answer.ok()) {
-				count++;
-			}
-		}
+		int count = chaos.set(ChaosMonkey.Fault.NONE);
 		return count == 0 ? "Chaos Monkey n'est pas chargé"
-				: "désactivées sur " + count + " instance(s) de produit-service";
+				: "Chaos Monkey désactivé sur " + count + " instance(s) de produit-service";
 	}
 
 	private String missingInEureka() {

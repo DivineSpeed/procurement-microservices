@@ -23,6 +23,12 @@ public class RunContext {
 		T run(StepHandle step) throws Exception;
 	}
 
+	/** A step that returns nothing */
+	@FunctionalInterface
+	public interface Task {
+		void run(StepHandle step) throws Exception;
+	}
+
 	@FunctionalInterface
 	public interface Condition {
 		/** null once the condition is met, else what is still missing (shown live) */
@@ -31,43 +37,62 @@ public class RunContext {
 
 	/** The step being run */
 	public final class StepHandle {
-		private final int index;
+		private final String inGroup = group;
+		private final Step.Phase inPhase = phase;
+		private final String label;
 		private final long start = System.nanoTime();
+		private final List<Step.Line> lines = new ArrayList<>();
+		private Step.Status status = Step.Status.RUNNING;
+		private String detail;
+		private String tech;
+		private String expected;
+		private String observed;
+		private long ms;
 
-		private StepHandle(int index) {
-			this.index = index;
+		private StepHandle(String label) {
+			this.label = label;
 		}
 
-		/** Text under the label; can change while the step runs */
+		/** One sentence under the label; can change while the step runs */
 		public void detail(String detail) {
-			Step s = get();
-			set(new Step(s.label(), s.status(), detail, s.expected(), s.observed(), elapsed(start)));
+			change(() -> this.detail = detail);
+		}
+
+		/** One thing that happened inside the step */
+		public void line(String text, boolean ok) {
+			change(() -> lines.add(new Step.Line(text, ok)));
+		}
+
+		/** The raw technical text, folded in the console */
+		public void tech(String tech) {
+			change(() -> this.tech = tech);
 		}
 
 		/** Expected against observed. Not ok: the step is a failure, but the action goes on. */
 		public void check(String expected, String observed, boolean ok) {
-			Step s = get();
-			set(new Step(s.label(), ok ? s.status() : Step.Status.FAIL, s.detail(), expected, observed, elapsed(start)));
+			change(() -> {
+				this.expected = expected;
+				this.observed = observed;
+				if (!ok) {
+					status = Step.Status.FAIL;
+				}
+			});
 		}
 
-		private void end(Step.Status status, String detail) {
-			Step s = get();
-			Step.Status end = s.status() == Step.Status.FAIL ? Step.Status.FAIL : status;
-			set(new Step(s.label(), end, detail == null ? s.detail() : detail, s.expected(), s.observed(),
-					elapsed(start)));
+		private void end(String error) {
+			change(() -> {
+				ms = elapsed(start);
+				if (error != null) {
+					detail = error;
+					status = Step.Status.FAIL;
+				} else if (status == Step.Status.RUNNING) {
+					status = Step.Status.PASS;
+				}
+			});
 		}
 
-		private Step get() {
-			synchronized (steps) {
-				return steps.get(index);
-			}
-		}
-
-		private void set(Step step) {
-			synchronized (steps) {
-				steps.set(index, step);
-			}
-			publish();
+		private Step snapshot() {
+			return new Step(inGroup, inPhase, label, status, detail, List.copyOf(lines), tech, expected, observed, ms);
 		}
 	}
 
@@ -76,8 +101,11 @@ public class RunContext {
 	private final Consumer<Run> publisher;
 	private final Instant startedAt = Instant.now();
 	private final long startNanos = System.nanoTime();
-	private final List<Step> steps = new ArrayList<>();
+	/** Also the lock of everything that changes */
+	private final List<StepHandle> steps = new ArrayList<>();
 	private Step.Status status = Step.Status.RUNNING;
+	private String group;
+	private Step.Phase phase;
 
 	RunContext(long id, DemoAction action, Consumer<Run> publisher) {
 		this.id = id;
@@ -85,22 +113,36 @@ public class RunContext {
 		this.publisher = publisher;
 	}
 
+	/** The next steps belong to this part of the run */
+	void group(String group) {
+		this.group = group;
+		this.phase = null;
+	}
+
+	/** The next steps belong to this part of the story */
+	public void phase(Step.Phase phase) {
+		this.phase = phase;
+	}
+
+	public void task(String label, Task task) {
+		step(label, step -> {
+			task.run(step);
+			return null;
+		});
+	}
+
 	public <T> T step(String label, Body<T> body) {
-		StepHandle handle;
-		synchronized (steps) {
-			steps.add(new Step(label, Step.Status.RUNNING, null, null, null, 0));
-			handle = new StepHandle(steps.size() - 1);
-		}
-		publish();
+		StepHandle handle = new StepHandle(label);
+		change(() -> steps.add(handle));
 		try {
 			T result = body.run(handle);
-			handle.end(Step.Status.PASS, null);
+			handle.end(null);
 			return result;
 		} catch (Exception e) {
 			if (e instanceof InterruptedException) {
 				Thread.currentThread().interrupt();
 			}
-			handle.end(Step.Status.FAIL, e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+			handle.end(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
 			throw new StepFailed(e);
 		}
 	}
@@ -116,24 +158,26 @@ public class RunContext {
 			step.detail(missing);
 			Thread.sleep(1000);
 		}
+		step.detail(null);
 	}
 
 	/** Ends the run: FAIL if any step failed. */
 	void finish() {
-		synchronized (steps) {
-			boolean failed = steps.stream().anyMatch(s -> s.status() == Step.Status.FAIL);
-			status = failed ? Step.Status.FAIL : Step.Status.PASS;
-		}
-		publish();
+		change(() -> status = steps.stream().anyMatch(s -> s.status == Step.Status.FAIL) ? Step.Status.FAIL
+				: Step.Status.PASS);
 	}
 
 	Run snapshot() {
 		synchronized (steps) {
-			return new Run(id, action.id(), action.title(), status, startedAt, elapsed(startNanos), List.copyOf(steps));
+			return new Run(id, action.id(), action.title(), status, startedAt, elapsed(startNanos),
+					steps.stream().map(StepHandle::snapshot).toList());
 		}
 	}
 
-	private void publish() {
+	private void change(Runnable change) {
+		synchronized (steps) {
+			change.run();
+		}
 		publisher.accept(snapshot());
 	}
 
