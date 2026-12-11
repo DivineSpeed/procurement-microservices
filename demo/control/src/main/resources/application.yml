@@ -17,6 +17,7 @@ demo:
   config-url: http://config-server:8888
   eureka-url: http://eureka-server:8761
   axon-url: http://axonserver:8024
+  prometheus-url: http://prometheus:9090
   zipkin-url: http://zipkin:9411
   facture-url: http://facture-service:8094
   # both instances, when they run

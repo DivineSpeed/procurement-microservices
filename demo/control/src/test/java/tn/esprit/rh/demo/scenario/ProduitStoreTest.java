@@ -12,7 +12,7 @@ class ProduitStoreTest {
 
 	@Test
 	void readsAxonServersEventStream() {
-		var properties = new DemoProperties("", "", "", "", "http://axonserver:8024", "", List.of(), "", "", "");
+		var properties = new DemoProperties("", "", "", "", "http://axonserver:8024", "", "", List.of(), "", "", "");
 		var store = new ProduitStore(null, null, new ObjectMapper(), properties);
 		assertThat(store.parseEvents("""
 				data:{"aggregateSequenceNumber":0,"payload":{"data":"{\\"idProduit\\":15,\\"prix\\":25.0}","type":"tn.esprit.rh.produit.cqrs.api.ProduitCreatedEvent"}}

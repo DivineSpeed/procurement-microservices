@@ -11,10 +11,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import tn.esprit.rh.demo.live.EventHub;
+import tn.esprit.rh.demo.overview.ConfigValue;
+import tn.esprit.rh.demo.overview.Monitoring;
 import tn.esprit.rh.demo.overview.Overview;
 import tn.esprit.rh.demo.overview.ResilienceConfig;
 import tn.esprit.rh.demo.run.RunService;
 
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 /** What the React console calls. */
@@ -26,12 +30,17 @@ public class ApiController {
 	private final RunService runs;
 	private final Overview overview;
 	private final ResilienceConfig resilienceConfig;
+	private final ConfigValue configValue;
+	private final Monitoring monitoring;
 
-	public ApiController(EventHub hub, RunService runs, Overview overview, ResilienceConfig resilienceConfig) {
+	public ApiController(EventHub hub, RunService runs, Overview overview, ResilienceConfig resilienceConfig,
+						 ConfigValue configValue, Monitoring monitoring) {
 		this.hub = hub;
 		this.runs = runs;
 		this.overview = overview;
 		this.resilienceConfig = resilienceConfig;
+		this.configValue = configValue;
+		this.monitoring = monitoring;
 	}
 
 	@GetMapping(path = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -48,6 +57,18 @@ public class ApiController {
 	@GetMapping("/resilience")
 	public ResilienceConfig.Content resilience() {
 		return resilienceConfig.read();
+	}
+
+	/** The demo value, in the Config Server and in the services */
+	@GetMapping("/config")
+	public ConfigValue.Content config() {
+		return configValue.read();
+	}
+
+	/** What Prometheus monitors; null when it does not answer */
+	@GetMapping("/monitoring")
+	public Map<String, List<Monitoring.Target>> monitoring() {
+		return Collections.singletonMap("targets", monitoring.targets());
 	}
 
 	/**
