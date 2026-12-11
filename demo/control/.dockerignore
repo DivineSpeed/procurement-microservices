@@ -1,0 +1,3 @@
+# Only the built jar enters the build context
+*
+!target/demo-control.jar

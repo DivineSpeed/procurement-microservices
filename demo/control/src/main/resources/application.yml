@@ -1,0 +1,34 @@
+# demo-control: the addresses are container names on the docker network "devops" (Docker mode only)
+server:
+  port: 8095
+
+spring:
+  application:
+    name: demo-control
+  # one virtual thread per request, live stream and scheduled task (Java 21)
+  threads:
+    virtual:
+      enabled: true
+  main:
+    keep-alive: true
+
+demo:
+  gateway-url: http://gateway-service:8090
+  config-url: http://config-server:8888
+  eureka-url: http://eureka-server:8761
+  axon-url: http://axonserver:8024
+  prometheus-url: http://prometheus:9090
+  zipkin-url: http://zipkin:9411
+  facture-url: http://facture-service:8094
+  # both instances, when they run
+  produit-urls: http://produit-service:8091,http://produit-service-2:8191
+  token-url: http://keycloak:8080/realms/achat/protocol/openid-connect/token
+  # client credentials of the check scripts (.env): never logged, never sent to the console
+  admin-secret: ${KC_SCRIPTS_SECRET:}
+  user-secret: ${KC_SCRIPTS_USER_SECRET:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

@@ -130,7 +130,7 @@ axon:
 # Demo of a live configuration change (ConfigDemoController, @RefreshScope): GET /SpringMVC/config/message
 # through the Gateway, change the value here, POST http://localhost:8091/actuator/refresh, GET again -> new value
 produit:
-  message: Configuration served by the Config Server
+  message: Bienvenue a la demonstration du Config Server
   # #61, CQRS: a command endpoint waits at most projection-timeout for the projection (read-your-writes), then
   # answers 202; command-timeout / query-timeout: no answer from Axon -> 503. import-on-startup: produits created
   # before CQRS are imported into the event store at startup (idempotent).
