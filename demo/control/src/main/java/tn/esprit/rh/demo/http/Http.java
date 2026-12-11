@@ -42,7 +42,7 @@ public class Http {
 		long start = System.nanoTime();
 		try {
 			HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url)).timeout(timeout)
-					.header("Accept", "application/json");
+					.header("Accept", "application/json, */*"); // */*: /actuator/prometheus has no JSON (406)
 			if (body != null && !headers.containsKey("Content-Type")) {
 				request.header("Content-Type", "application/json");
 			}

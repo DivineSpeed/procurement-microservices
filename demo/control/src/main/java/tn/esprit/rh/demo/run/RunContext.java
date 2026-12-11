@@ -44,6 +44,8 @@ public class RunContext {
 		private final List<Step.Line> lines = new ArrayList<>();
 		private Step.Status status = Step.Status.RUNNING;
 		private String detail;
+		private List<Step.Bar> bars = List.of();
+		private Step.Trace trace;
 		private String tech;
 		private String expected;
 		private String observed;
@@ -63,12 +65,21 @@ public class RunContext {
 			change(() -> lines.add(new Step.Line(text, ok)));
 		}
 
+		/** A quantity per thing, drawn as bars; replaces the previous ones */
+		public void bars(List<Step.Bar> bars) {
+			change(() -> this.bars = bars);
+		}
+
+		public void trace(Step.Trace trace) {
+			change(() -> this.trace = trace);
+		}
+
 		/** The raw technical text, folded in the console */
 		public void tech(String tech) {
 			change(() -> this.tech = tech);
 		}
 
-		/** Expected against observed. Not ok: the step is a failure, but the action goes on. */
+		/** Expected (null: only a result to show) against observed. Not ok: the step is a failure, but the action goes on. */
 		public void check(String expected, String observed, boolean ok) {
 			change(() -> {
 				this.expected = expected;
@@ -92,7 +103,7 @@ public class RunContext {
 		}
 
 		private Step snapshot() {
-			return new Step(inGroup, inPhase, label, status, detail, List.copyOf(lines), tech, expected, observed, ms);
+			return new Step(inGroup, inPhase, label, status, detail, List.copyOf(lines), bars, trace, tech, expected, observed, ms);
 		}
 	}
 

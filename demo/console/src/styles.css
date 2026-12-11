@@ -383,7 +383,7 @@ button:focus-visible {
 /* The phases of a scenario: the reaction is the proof, it stands out */
 .phase {
   display: grid;
-  grid-template-columns: 92px 1fr;
+  grid-template-columns: 108px 1fr;
   gap: 12px;
   margin-top: 8px;
   border-top: 1px solid var(--line);
@@ -415,7 +415,8 @@ button:focus-visible {
   font-weight: 400;
 }
 
-.phase.reaction {
+.phase.reaction,
+.phase.demo {
   margin: 8px -10px 0;
   padding: 4px 10px;
   border: 1px solid #c8dcfb;
@@ -423,19 +424,23 @@ button:focus-visible {
   background: #f1f6fe;
 }
 
-.part > .phase.reaction {
+.part > .phase.reaction,
+.part > .phase.demo {
   margin-left: 18px;
 }
 
-.phase.reaction + .phase {
+.phase.reaction + .phase,
+.phase.demo + .phase {
   border-top: 0;
 }
 
-.phase.reaction h3 {
+.phase.reaction h3,
+.phase.demo h3 {
   color: var(--accent);
 }
 
-.phase.reaction .label {
+.phase.reaction .label,
+.phase.demo .label {
   font-size: 1.05rem;
   font-weight: 600;
 }
@@ -462,6 +467,105 @@ button:focus-visible {
 
 .lines .ko span {
   color: var(--ko);
+}
+
+.bars {
+  max-width: 560px;
+  margin: 6px 0;
+}
+
+.bars > div {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  gap: 10px;
+  align-items: center;
+}
+
+.bars dd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.bar {
+  height: 12px;
+  border-radius: 0 4px 4px 0;
+  background: var(--accent);
+  transition: width 0.15s;
+}
+
+.bar-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A trace */
+.waterfall {
+  margin: 8px 0;
+  overflow-x: auto;
+}
+
+.run .waterfall ol {
+  min-width: 640px;
+  margin: 0 0 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+}
+
+.waterfall li {
+  display: grid;
+  grid-template-columns: 290px 1fr;
+  align-items: center;
+  height: 26px;
+}
+
+.waterfall li:hover {
+  background: var(--page);
+}
+
+.span-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.track {
+  position: relative;
+  height: 100%;
+  border-left: 1px solid var(--line);
+}
+
+.span-bar {
+  position: absolute;
+  top: 7px;
+  min-width: 3px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.span-bar.ko {
+  background: var(--ko);
+}
+
+.span-time {
+  position: absolute;
+  top: 3px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.span-time.ko {
+  color: var(--ko);
+}
+
+.waterfall a {
+  color: var(--accent);
 }
 
 .tech summary {
