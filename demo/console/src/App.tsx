@@ -5,8 +5,11 @@ import { FAILURES } from './failures';
 import { CQRS } from './cqrs';
 import { FEIGN } from './feign';
 import { LOAD } from './load';
+import { SECURITY } from './security';
+import { ConfigFlow } from './ConfigFlow';
 import { RESILIENCE } from './resilience';
 import { ResilienceConfig } from './ResilienceConfig';
+import { Monitoring } from './Monitoring';
 import { Overview } from './Overview';
 import { RunView } from './RunView';
 import { SCREENS, type Screen } from './screens';
@@ -64,6 +67,25 @@ export function App() {
             <ActionScreen actions={FEIGN} live={live} runView={runView} onStart={start} />
           ) : screen.id === 'cqrs' ? (
             <ActionScreen actions={CQRS} live={live} runView={runView} onStart={start} />
+          ) : screen.id === 'securite' ? (
+            <ActionScreen actions={SECURITY} live={live} runView={runView} onStart={start} />
+          ) : screen.id === 'config' ? (
+            <>
+              <ConfigFlow />
+              <ActionScreen
+                actions={[
+                  {
+                    id: 'config-recharger',
+                    title: 'Recharger la configuration des services',
+                    description: 'Sans redémarrer aucun service',
+                    button: 'Recharger',
+                  },
+                ]}
+                live={live}
+                runView={runView}
+                onStart={start}
+              />
+            </>
           ) : screen.id === 'resilience' ? (
             <ActionScreen
               actions={RESILIENCE}
@@ -75,11 +97,7 @@ export function App() {
           ) : (
             <>
               {runView}
-              {screen.id === 'systeme' ? (
-                <Overview state={live.state} />
-              ) : (
-                <p className="soon">Écran en cours de construction.</p>
-              )}
+              {screen.id === 'surveillance' ? <Monitoring /> : <Overview state={live.state} />}
             </>
           )}
         </main>

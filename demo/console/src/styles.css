@@ -716,6 +716,52 @@ td a {
   color: var(--accent);
 }
 
+.stack {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+
+.links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.links li {
+  padding: 3px 0;
+}
+
+.links a {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Config Server: the value's way */
+.flow {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.flow a {
+  color: var(--accent);
+}
+
+.config-value {
+  margin: 0 0 4px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.flow-state {
+  margin: 10px 0 14px;
+  font-weight: 600;
+}
+
 @media (max-width: 800px) {
   .layout {
     grid-template-columns: 1fr;

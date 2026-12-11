@@ -210,3 +210,31 @@ export async function loadResilience(): Promise<ResilienceData> {
   }
   return (await response.json()) as ResilienceData;
 }
+
+export interface ConfigData {
+  /** in the Config Server; null when it does not answer */
+  value: string | null;
+  commit: string | null;
+  instances: { name: string; value: string | null }[];
+}
+
+export async function loadConfig(): Promise<ConfigData> {
+  const response = await fetch('/api/config');
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return (await response.json()) as ConfigData;
+}
+
+export interface MonitoringData {
+  /** null when Prometheus does not answer */
+  targets: { name: string; port: string | null; up: boolean }[] | null;
+}
+
+export async function loadMonitoring(): Promise<MonitoringData> {
+  const response = await fetch('/api/monitoring');
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return (await response.json()) as MonitoringData;
+}

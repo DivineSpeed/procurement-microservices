@@ -70,6 +70,11 @@ public class DockerCli {
 		return Integer.parseInt(must(run(Duration.ofSeconds(10), "inspect", "-f", "{{.RestartCount}}", container)).strip());
 	}
 
+	/** When the container last started: it changes with every restart */
+	public String startedAt(String container) {
+		return must(run(Duration.ofSeconds(10), "inspect", "-f", "{{.State.StartedAt}}", container)).strip();
+	}
+
 	/**
 	 * A second container from the same image, network and environment as an existing one, with one variable changed.
 	 * The values (a DB password) go through the CLI's own environment, never on its command line.

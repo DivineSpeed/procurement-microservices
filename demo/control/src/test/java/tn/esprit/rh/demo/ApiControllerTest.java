@@ -6,6 +6,8 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tn.esprit.rh.demo.live.EventHub;
+import tn.esprit.rh.demo.overview.ConfigValue;
+import tn.esprit.rh.demo.overview.Monitoring;
 import tn.esprit.rh.demo.overview.Overview;
 import tn.esprit.rh.demo.overview.ResilienceConfig;
 import tn.esprit.rh.demo.run.RunService;
@@ -28,6 +30,10 @@ class ApiControllerTest {
 	private Overview overview;
 	@MockitoBean
 	private ResilienceConfig resilienceConfig;
+	@MockitoBean
+	private ConfigValue configValue;
+	@MockitoBean
+	private Monitoring monitoring;
 
 	@Test
 	void anActionNeedsTheConsoleHeader() throws Exception {
