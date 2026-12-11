@@ -48,13 +48,21 @@ public class RunService {
 	private void execute(DemoAction action, RunContext context) {
 		log.info("RUN {}: started", action.id());
 		try {
-			attempt(action, () -> action.run(context), context);
-			attempt(action, () -> action.restore(context), context);
+			runAndRestore(action, context);
+			for (DemoAction part : action.parts()) {
+				context.group(part.title());
+				runAndRestore(part, context);
+			}
 		} finally {
 			busy.set(false);
 			context.finish();
 			log.info("RUN {}: {}", action.id(), context.snapshot().status());
 		}
+	}
+
+	private static void runAndRestore(DemoAction action, RunContext context) {
+		attempt(action, () -> action.run(context), context);
+		attempt(action, () -> action.restore(context), context);
 	}
 
 	@FunctionalInterface

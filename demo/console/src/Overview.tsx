@@ -139,7 +139,9 @@ function containerTone(container: Container): 'ok' | 'wait' | 'ko' {
   if (container.state !== 'running' || container.health === 'unhealthy') {
     return 'ko';
   }
-  return container.health === 'starting' ? 'wait' : 'ok';
+  // no health: a monitoring container without a health check, or another one just started
+  const noCheck = ['zipkin', 'prometheus', 'grafana'].includes(container.name);
+  return container.health === 'healthy' || (container.health === '' && noCheck) ? 'ok' : 'wait';
 }
 
 const TONE_WORDS = { ok: '', wait: ' : démarrage…', ko: ' : arrêté' };

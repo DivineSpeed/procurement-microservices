@@ -29,12 +29,22 @@ export interface LiveState {
   chaos: string | null;
 }
 
+export type Phase = 'AVANT' | 'PANNE' | 'REACTION' | 'RETOUR';
+
 export type Status = 'RUNNING' | 'PASS' | 'FAIL';
 
 export interface Step {
+  /** the part of the run it belongs to, when a run has several parts */
+  group: string | null;
+  /** the part of the story; null for an action without phases */
+  phase: Phase | null;
   label: string;
   status: Status;
   detail: string | null;
+  /** what happened inside, one line each */
+  lines: { text: string; ok: boolean }[];
+  /** the raw technical text */
+  tech: string | null;
   expected: string | null;
   observed: string | null;
   ms: number;
@@ -50,15 +60,52 @@ export interface Run {
   steps: Step[];
 }
 
+export interface Result {
+  status: Status;
+  ms: number;
+}
+
 export interface Live {
   connected: boolean;
   state: LiveState | null;
   run: Run | null;
+  /** the last finished result of each action (and of each part of a run), by title */
+  results: Record<string, Result>;
+}
+
+export function overall(steps: Step[]): Status {
+  if (steps.some((step) => step.status === 'RUNNING')) {
+    return 'RUNNING';
+  }
+  return steps.some((step) => step.status === 'FAIL') ? 'FAIL' : 'PASS';
+}
+
+export function totalMs(steps: Step[]): number {
+  return steps.reduce((sum, step) => sum + step.ms, 0);
+}
+
+/** The parts of a run, in order; empty for a run without parts */
+export function partsOf(run: Run): { title: string; steps: Step[]; status: Status }[] {
+  const titles = [...new Set(run.steps.map((step) => step.group).filter((group) => group !== null))];
+  return titles.map((title, index) => {
+    const steps = run.steps.filter((step) => step.group === title);
+    // the last part is over only when the run is (between two steps, none is running)
+    const current = index === titles.length - 1 && run.status === 'RUNNING';
+    return { title, steps, status: current ? 'RUNNING' : overall(steps) };
+  });
+}
+
+function resultsOf(run: Run): Record<string, Result> {
+  const results: Record<string, Result> = { [run.title]: { status: run.status, ms: run.ms } };
+  for (const part of partsOf(run)) {
+    results[part.title] = { status: part.status, ms: totalMs(part.steps) };
+  }
+  return results;
 }
 
 /** The live stream. Reconnects by itself, and gets the current state and run again when it does. */
 export function useLive(): Live {
-  const [live, setLive] = useState<Live>({ connected: false, state: null, run: null });
+  const [live, setLive] = useState<Live>({ connected: false, state: null, run: null, results: {} });
 
   useEffect(() => {
     let source: EventSource;
@@ -72,7 +119,7 @@ export function useLive(): Live {
       });
       source.addEventListener('run', (event) => {
         const run = JSON.parse(event.data) as Run;
-        setLive((previous) => ({ ...previous, connected: true, run }));
+        setLive((previous) => ({ ...previous, connected: true, run, results: { ...previous.results, ...resultsOf(run) } }));
       });
       source.onerror = () => {
         setLive((previous) => ({ ...previous, connected: false }));
@@ -139,4 +186,18 @@ export async function loadOverview(): Promise<OverviewData> {
     throw new Error(`Le module de démonstration répond HTTP ${response.status}`);
   }
   return (await response.json()) as OverviewData;
+}
+
+export interface ResilienceData {
+  /** the Git commit; null with the Config Server's local backend */
+  commit: string | null;
+  values: { pattern: string; label: string; value: string; file: string }[];
+}
+
+export async function loadResilience(): Promise<ResilienceData> {
+  const response = await fetch('/api/resilience');
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return (await response.json()) as ResilienceData;
 }

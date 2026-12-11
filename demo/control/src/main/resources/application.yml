@@ -14,6 +14,7 @@ spring:
 
 demo:
   gateway-url: http://gateway-service:8090
+  config-url: http://config-server:8888
   eureka-url: http://eureka-server:8761
   facture-url: http://facture-service:8094
   # both instances, when they run

@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
 import { startAction, useLive } from './api';
+import { ActionScreen } from './ActionScreen';
+import { FAILURES } from './failures';
+import { RESILIENCE } from './resilience';
+import { ResilienceConfig } from './ResilienceConfig';
 import { Overview } from './Overview';
 import { RunView } from './RunView';
 import { SCREENS, type Screen } from './screens';
@@ -23,8 +27,14 @@ export function App() {
     return () => removeEventListener('hashchange', onHashChange);
   }, []);
 
-  const backToNormal = async () => setError(await startAction('retour-normal'));
+  const start = async (action: string) => {
+    setHiddenRun(null);
+    setError(await startAction(action));
+  };
   const { run } = live;
+  const runView = run && run.startedAt !== hiddenRun && (
+    <RunView run={run} onHide={() => setHiddenRun(run.startedAt)} />
+  );
 
   return (
     <div className="layout">
@@ -39,15 +49,29 @@ export function App() {
         ))}
       </nav>
       <div className="content">
-        <StatusStrip live={live} error={error} onBackToNormal={backToNormal} />
+        <StatusStrip live={live} error={error} onBackToNormal={() => void start('retour-normal')} />
         <main>
           <h1>{screen.title}</h1>
           <p className="subtitle">{screen.subtitle}</p>
-          {run && run.startedAt !== hiddenRun && <RunView run={run} onHide={() => setHiddenRun(run.startedAt)} />}
-          {screen.id === 'systeme' ? (
-            <Overview state={live.state} />
+          {screen.id === 'pannes' ? (
+            <ActionScreen actions={FAILURES} live={live} runView={runView} onStart={start} />
+          ) : screen.id === 'resilience' ? (
+            <ActionScreen
+              actions={RESILIENCE}
+              live={live}
+              runView={runView}
+              onStart={start}
+              extra={<ResilienceConfig />}
+            />
           ) : (
-            <p className="soon">Écran en cours de construction.</p>
+            <>
+              {runView}
+              {screen.id === 'systeme' ? (
+                <Overview state={live.state} />
+              ) : (
+                <p className="soon">Écran en cours de construction.</p>
+              )}
+            </>
           )}
         </main>
       </div>

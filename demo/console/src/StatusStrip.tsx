@@ -11,8 +11,9 @@ const CHIPS: { label: string; containers: string[] }[] = [
   { label: 'Axon Server', containers: ['axonserver'] },
 ];
 
+/** These containers all have a health check: no health = just started */
 function isReady(container: Container): boolean {
-  return container.state === 'running' && (container.health === 'healthy' || container.health === '');
+  return container.state === 'running' && container.health === 'healthy';
 }
 
 function Chip({ label, containers }: { label: string; containers: Container[] }) {

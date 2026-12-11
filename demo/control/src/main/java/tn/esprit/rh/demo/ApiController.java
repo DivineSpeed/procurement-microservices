@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import tn.esprit.rh.demo.live.EventHub;
 import tn.esprit.rh.demo.overview.Overview;
+import tn.esprit.rh.demo.overview.ResilienceConfig;
 import tn.esprit.rh.demo.run.RunService;
 
 import java.util.Map;
@@ -24,11 +25,13 @@ public class ApiController {
 	private final EventHub hub;
 	private final RunService runs;
 	private final Overview overview;
+	private final ResilienceConfig resilienceConfig;
 
-	public ApiController(EventHub hub, RunService runs, Overview overview) {
+	public ApiController(EventHub hub, RunService runs, Overview overview, ResilienceConfig resilienceConfig) {
 		this.hub = hub;
 		this.runs = runs;
 		this.overview = overview;
+		this.resilienceConfig = resilienceConfig;
 	}
 
 	@GetMapping(path = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -39,6 +42,12 @@ public class ApiController {
 	@GetMapping("/overview")
 	public Overview.Content overview() {
 		return overview.read();
+	}
+
+	/** Resilience4j's settings, as the Config Server serves them */
+	@GetMapping("/resilience")
+	public ResilienceConfig.Content resilience() {
+		return resilienceConfig.read();
 	}
 
 	/**

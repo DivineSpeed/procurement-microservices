@@ -305,16 +305,19 @@ button:focus-visible {
   font-weight: 700;
 }
 
-.step.pass .mark {
+.step.pass .mark,
+.part.pass > summary .mark {
   color: var(--ok);
 }
 
 .step.fail .mark,
+.part.fail > summary .mark,
 .step.fail strong {
   color: var(--ko);
 }
 
-.step.running .mark {
+.step.running .mark,
+.part.running > summary .mark {
   width: 14px;
   height: 14px;
   margin-top: 3px;
@@ -331,12 +334,13 @@ button:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .step.running .mark {
+  .step.running .mark,
+.part.running > summary .mark {
     animation: none;
   }
 }
 
-.step .label {
+.label {
   font-weight: 600;
 }
 
@@ -362,6 +366,185 @@ button:focus-visible {
   border-radius: 10px;
   color: var(--muted);
   text-align: center;
+}
+
+.step.breaking .mark {
+  color: #c46a00;
+}
+
+.card.below {
+  margin-top: 14px;
+}
+
+.files {
+  margin: 8px 0 0;
+}
+
+/* The phases of a scenario: the reaction is the proof, it stands out */
+.phase {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 12px;
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.phase h3 {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.35;
+  text-transform: uppercase;
+}
+
+.run .phase ol {
+  margin: 0;
+}
+
+.phase .step {
+  padding: 5px 0;
+}
+
+.phase .step:first-child {
+  border-top: 0;
+}
+
+.phase .label {
+  font-weight: 400;
+}
+
+.phase.reaction {
+  margin: 8px -10px 0;
+  padding: 4px 10px;
+  border: 1px solid #c8dcfb;
+  border-radius: 8px;
+  background: #f1f6fe;
+}
+
+.part > .phase.reaction {
+  margin-left: 18px;
+}
+
+.phase.reaction + .phase {
+  border-top: 0;
+}
+
+.phase.reaction h3 {
+  color: var(--accent);
+}
+
+.phase.reaction .label {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.lines {
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lines li {
+  color: var(--ink);
+}
+
+.lines span {
+  display: inline-block;
+  width: 20px;
+  font-weight: 700;
+}
+
+.lines .ok span {
+  color: var(--ok);
+}
+
+.lines .ko span {
+  color: var(--ko);
+}
+
+.tech summary {
+  color: var(--muted);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.tech code {
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+/* Parts of "run all" */
+.part {
+  border-top: 1px solid var(--line);
+}
+
+.part:first-of-type {
+  margin-top: 8px;
+}
+
+.part > summary {
+  display: grid;
+  grid-template-columns: 20px 1fr auto;
+  gap: 8px;
+  padding: 7px 0;
+  list-style: none;
+  cursor: pointer;
+}
+
+.part > :not(summary) {
+  margin-left: 28px;
+}
+
+.results {
+  display: block;
+}
+
+/* A list of actions, and the run next to it */
+.action-screen {
+  display: grid;
+  grid-template-columns: 380px 1fr;
+  gap: 14px;
+  align-items: start;
+}
+
+.actions {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  list-style: none;
+}
+
+.actions li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  align-items: center;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.actions li:first-child {
+  border-top: 0;
+}
+
+.actions li.current {
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+.actions p {
+  margin: 0;
+}
+
+.actions .detail {
+  font-size: 0.9rem;
+}
+
+.actions .badge {
+  margin-top: 3px;
 }
 
 /* Cards and tables */
@@ -437,5 +620,9 @@ td a {
   .sidebar {
     position: static;
     height: auto;
+  }
+
+  .action-screen {
+    grid-template-columns: 1fr;
   }
 }
