@@ -29,7 +29,7 @@ export interface LiveState {
   chaos: string | null;
 }
 
-export type Phase = 'AVANT' | 'PANNE' | 'REACTION' | 'RETOUR';
+export type Phase = 'AVANT' | 'DEMO' | 'PANNE' | 'REACTION' | 'RETOUR';
 
 export type Status = 'RUNNING' | 'PASS' | 'FAIL';
 
@@ -43,11 +43,20 @@ export interface Step {
   detail: string | null;
   /** what happened inside, one line each */
   lines: { text: string; ok: boolean }[];
+  /** a quantity per thing, drawn as bars */
+  bars: { label: string; value: number }[];
+  trace: Trace | null;
   /** the raw technical text */
   tech: string | null;
   expected: string | null;
   observed: string | null;
   ms: number;
+}
+
+/** A request's trace: its spans, parents before their children */
+export interface Trace {
+  id: string;
+  spans: { service: string; label: string; depth: number; startMs: number; ms: number; error: string | null }[];
 }
 
 export interface Run {

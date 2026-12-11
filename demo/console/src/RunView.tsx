@@ -1,9 +1,11 @@
+import { Waterfall } from './Waterfall';
 import { partsOf, totalMs, type Phase, type Run, type Status, type Step } from './api';
 
 export const WORDS: Record<Status, string> = { RUNNING: 'en cours', PASS: 'réussi', FAIL: 'échec' };
 const MARKS: Record<Status, string> = { RUNNING: '', PASS: '✓', FAIL: '✗' };
 const PHASES: Record<Phase, string> = {
   AVANT: 'Avant',
+  DEMO: 'Démonstration',
   PANNE: 'Panne',
   REACTION: 'Réaction',
   RETOUR: 'Retour à la normale',
@@ -11,6 +13,24 @@ const PHASES: Record<Phase, string> = {
 
 export function seconds(ms: number): string {
   return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} s`;
+}
+
+/** One quantity per thing (requests per instance): one colour, the value written next to its bar */
+function Bars({ bars }: { bars: Step['bars'] }) {
+  const max = Math.max(1, ...bars.map((bar) => bar.value));
+  return (
+    <dl className="bars">
+      {bars.map((bar) => (
+        <div key={bar.label} title={`${bar.label} : ${bar.value}`}>
+          <dt>{bar.label}</dt>
+          <dd>
+            <span className="bar" style={{ width: `calc((100% - 44px) * ${bar.value / max})` }} />
+            <span className="bar-value">{bar.value}</span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
 function StepLine({ step }: { step: Step }) {
@@ -24,6 +44,7 @@ function StepLine({ step }: { step: Step }) {
       <div>
         <p className="label">{step.label}</p>
         {step.detail && <p className="detail">{step.detail}</p>}
+        {step.bars.length > 0 && <Bars bars={step.bars} />}
         {step.lines.length > 0 && (
           <ul className="lines">
             {step.lines.map((line, index) => (
@@ -36,11 +57,12 @@ function StepLine({ step }: { step: Step }) {
             ))}
           </ul>
         )}
-        {step.expected !== null && (
+        {step.trace && <Waterfall trace={step.trace} />}
+        {step.observed !== null && (
           <p className="compare">
-            <span>Attendu : {step.expected}</span>
+            {step.expected !== null && <span>Attendu : {step.expected}</span>}
             <span>
-              Observé : <strong>{step.observed}</strong>
+              {step.expected !== null ? 'Observé' : 'Résultat'} : <strong>{step.observed}</strong>
             </span>
           </p>
         )}

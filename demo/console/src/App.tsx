@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { startAction, useLive } from './api';
 import { ActionScreen } from './ActionScreen';
 import { FAILURES } from './failures';
+import { CQRS } from './cqrs';
+import { FEIGN } from './feign';
+import { LOAD } from './load';
 import { RESILIENCE } from './resilience';
 import { ResilienceConfig } from './ResilienceConfig';
 import { Overview } from './Overview';
@@ -55,6 +58,12 @@ export function App() {
           <p className="subtitle">{screen.subtitle}</p>
           {screen.id === 'pannes' ? (
             <ActionScreen actions={FAILURES} live={live} runView={runView} onStart={start} />
+          ) : screen.id === 'charge' ? (
+            <ActionScreen actions={LOAD} live={live} runView={runView} onStart={start} />
+          ) : screen.id === 'feign' ? (
+            <ActionScreen actions={FEIGN} live={live} runView={runView} onStart={start} />
+          ) : screen.id === 'cqrs' ? (
+            <ActionScreen actions={CQRS} live={live} runView={runView} onStart={start} />
           ) : screen.id === 'resilience' ? (
             <ActionScreen
               actions={RESILIENCE}

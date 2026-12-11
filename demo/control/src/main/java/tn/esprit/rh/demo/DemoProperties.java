@@ -6,6 +6,7 @@ import java.util.List;
 
 /** The "demo" section of application.yml. */
 @ConfigurationProperties("demo")
-public record DemoProperties(String gatewayUrl, String eurekaUrl, String configUrl, String factureUrl, List<String> produitUrls,
-							 String tokenUrl, String adminSecret, String userSecret) {
+public record DemoProperties(String gatewayUrl, String eurekaUrl, String configUrl, String zipkinUrl, String axonUrl,
+							 String factureUrl, List<String> produitUrls, String tokenUrl, String adminSecret,
+							 String userSecret) {
 }

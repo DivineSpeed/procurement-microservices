@@ -102,8 +102,15 @@ public class Scenarios {
 	}
 
 	Http.Answer postInvoice(long produitId) {
-		return gateway.call(Role.USER, "POST", "/SpringMVC/facture/add-facture", Map.of("fournisseurId", FOURNISSEUR,
-				"detailsFacture", List.of(Map.of("produitId", produitId, "qteCommandee", 2))), Map.of());
+		return postInvoice(Map.of(produitId, 2), Map.of());
+	}
+
+	/** lines: produit -> quantity */
+	Http.Answer postInvoice(Map<Long, Integer> lines, Map<String, String> headers) {
+		List<Map<String, Object>> details = lines.entrySet().stream()
+				.map(line -> Map.<String, Object>of("produitId", line.getKey(), "qteCommandee", line.getValue())).toList();
+		return gateway.call(Role.USER, "POST", "/SpringMVC/facture/add-facture",
+				Map.of("fournisseurId", FOURNISSEUR, "detailsFacture", details), headers);
 	}
 
 	/** The end of the story: the re-validation job (every 30 s) completes the invoice, without the user */
