@@ -18,15 +18,18 @@
 # Memory: a limit per container (WSL2 = 8 GB in total; ~6.3 GB of limits, ~6.9 GB with instance 2; ~4.3 GB really used
 # with Keycloak);
 # each JVM takes 50 % of its limit as heap, the rest is for metaspace, code cache, threads, buffers (service.Dockerfile).
-# Restart: on-failure: a JVM that exits on OutOfMemoryError is restarted; docker stop / docker kill (the failure and
-# failover demos) are manual stops and are not restarted; nothing starts by itself with Docker Desktop.
+# Restart: unless-stopped (#87; on-failure before): a container that crashes or exits by itself is restarted, whatever
+# its exit code; docker stop / docker kill (the failure and failover demos) are manual stops and stay stopped, also
+# when Docker Desktop starts again. With on-failure, a stopped JVM's exit code (143, 137) counted as a failure at that
+# moment: 10 containers came up by themselves, without MySQL. Stop the stack before quitting Docker Desktop: containers
+# still running then are started again with it.
 
 name: achat
 
 # Settings shared by the 7 Spring Boot containers
 x-java-service: &java-service
   pull_policy: never
-  restart: on-failure
+  restart: unless-stopped
   networks: [devops]
 
 # Addresses of the platform services, as seen from inside the docker network (the jars use the localhost defaults)
@@ -46,7 +49,7 @@ services:
   mysql:
     image: mysql:8.4.11
     container_name: achat-mysql
-    restart: on-failure
+    restart: unless-stopped
     env_file: .env
     command: ["--innodb-flush-log-at-trx-commit=2", "--sync-binlog=0"]
     # #70: time for a clean shutdown on "docker compose stop" (default 10 s, then SIGKILL). Seen: killed after 10 s,
@@ -81,7 +84,7 @@ services:
   axonserver:
     image: axoniq/axonserver:2025.2.14-nonroot
     container_name: axonserver
-    restart: on-failure
+    restart: unless-stopped
     environment:
       AXONIQ_AXONSERVER_NAME: axonserver
       AXONIQ_AXONSERVER_HOSTNAME: localhost
@@ -125,7 +128,7 @@ services:
   keycloak:
     image: keycloak/keycloak:26.8.2-3
     container_name: keycloak
-    restart: on-failure
+    restart: unless-stopped
     command: ["start-dev", "--import-realm"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
@@ -302,7 +305,7 @@ services:
     image: achat/frontend:${ACHAT_TAG:-phase-8}
     container_name: frontend
     pull_policy: never
-    restart: on-failure
+    restart: unless-stopped
     environment:
       NGINX_RESOLVER: 127.0.0.11
       BACKEND_HOST: ${FRONTEND_BACKEND_HOST:-gateway-service:8090}
@@ -318,6 +321,41 @@ services:
       retries: 3
       start_period: 20s
       start_interval: 2s
+    networks: [devops]
+
+  # ---- Demo control center (#87, profile "demo") --------------------------------------------------------------------
+  # A demo tool, outside the Maven reactor, the CI and Sonar. Started by start-stack.ps1 -Demo. Docker mode only: it
+  # reaches the services by container name.
+
+  # Runs the demo's fixed actions (docker CLI through the mounted socket, HTTP calls) and streams them to the console.
+  # The socket gives full control of Docker: no published port, only the console's nginx reaches it. No DB password:
+  # its SQL runs inside the mysql container, with that container's own environment.
+  demo-control:
+    image: achat/demo-control:${ACHAT_TAG:-phase-8}
+    container_name: demo-control
+    profiles: [demo]
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      KC_SCRIPTS_SECRET: ${KC_SCRIPTS_SECRET:?KC_SCRIPTS_SECRET missing in .env}
+      KC_SCRIPTS_USER_SECRET: ${KC_SCRIPTS_USER_SECRET:?KC_SCRIPTS_USER_SECRET missing in .env}
+    # the socket is root:root 660 inside containers: group 0 lets the non-root user use it (as Jenkins)
+    group_add: ["0"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    mem_limit: 320m
+    networks: [devops]
+
+  # The React console: http://localhost:4300 (nginx; /api -> demo-control)
+  demo-console:
+    image: achat/demo-console:${ACHAT_TAG:-phase-8}
+    container_name: demo-console
+    profiles: [demo]
+    pull_policy: never
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:4300:8080"
+    mem_limit: 64m
     networks: [devops]
 
 networks:

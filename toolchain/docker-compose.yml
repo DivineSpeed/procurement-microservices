@@ -6,7 +6,7 @@
 #                kept and used there as external volumes
 # #79: Nexus and the ngrok tunnel (GitHub webhook) removed: not required for this project (Phase 9 decisions).
 # Memory budget (WSL2 = 8 GB): Jenkins 3 GB (Maven, the Spring test JVMs and the Sonar scanner run inside it),
-# SonarQube 2.5 GB, Prometheus/Grafana 256 MB each, Zipkin 320 MB. The application (../docker-compose.yml) needs
+# SonarQube 2.5 GB, Prometheus 256 MB, Grafana 512 MB, Zipkin 320 MB. The application (../docker-compose.yml) needs
 # ~5-5.6 GB: run it with Jenkins/SonarQube stopped.
 
 name: achat-toolchain
@@ -113,7 +113,9 @@ services:
     volumes:
       - grafana_data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
-    mem_limit: 256m
+    # 512 MB (#87, 256 MB before): at 256 it kept re-reading its own files from disk (14.7 GB, its limit hit 74,733
+    # times), which slowed every other container down
+    mem_limit: 512m
     networks: [devops]
 
   # #52: Zipkin, distributed tracing. The gateway and the 4 business services send their spans to
