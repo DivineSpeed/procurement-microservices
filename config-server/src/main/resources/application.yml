@@ -3,7 +3,7 @@
 #
 # Two backends:
 #   - default: Git. Reads config-repo/ in this GitHub repository (branch "development").
-#     The repo is private: a read-only fine-grained token comes from the env var CONFIG_GIT_TOKEN (never in a file).
+#     For a private fork, set a read-only token in the env var CONFIG_GIT_TOKEN (never in a file).
 #   - profile "native": reads the local config-repo/ folder (offline fallback for the demo):
 #     java -jar config-server/target/config-server.jar --spring.profiles.active=native   (run from the repo root)
 server:
@@ -16,7 +16,7 @@ spring:
     config:
       server:
         git:
-          uri: ${CONFIG_GIT_URI:https://github.com/DivineSpeed/achat-microservices.git}
+          uri: ${CONFIG_GIT_URI:https://github.com/DivineSpeed/procurement-microservices.git}
           search-paths: config-repo
           default-label: development
           username: ${CONFIG_GIT_USERNAME:DivineSpeed}

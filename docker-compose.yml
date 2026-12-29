@@ -1,6 +1,6 @@
 # achat microservices: the whole application in Docker (#70, Phase 8).
 #
-# Two run modes (started by D:\Root\UNI\Work\Microservices\scripts\start-stack.ps1):
+# Two run modes (started by the local script start-stack.ps1):
 #   Docker mode (demo):  everything below in containers           start-stack.ps1 -Mode docker
 #                        = docker compose up -d --wait  (+ --profile instance2 for the 2nd produit-service)
 #   Jar mode (dev):      only the data services (mysql, axonserver), keycloak and the front from this file, the 7 jars

@@ -208,7 +208,7 @@ pipeline {
         // the images it replaced (now untagged, labelled with this repository) are removed.
         cleanup {
             sh "for m in ${IMAGES.join(' ')}; do docker image rm \"\$DOCKERHUB_NAMESPACE/achat-\$m:\$IMAGE_TAG\" > /dev/null 2>&1 || true; done"
-            sh "docker image prune -f --filter 'label=org.opencontainers.image.source=https://github.com/DivineSpeed/achat-microservices' || true"
+            sh "docker image prune -f --filter 'label=org.opencontainers.image.source=https://github.com/DivineSpeed/procurement-microservices' || true"
             cleanWs()
         }
     }

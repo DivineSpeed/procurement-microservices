@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { loadConfig, type ConfigData } from './api';
 
-const EDIT = 'https://github.com/DivineSpeed/achat-microservices/edit/development/config-repo/produit-service.yml';
+const EDIT = 'https://github.com/DivineSpeed/procurement-microservices/edit/development/config-repo/produit-service.yml';
 
 /** The value's way: Git, the Config Server, the services. Read again every 3 s. */
 export function ConfigFlow() {

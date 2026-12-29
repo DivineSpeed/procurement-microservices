@@ -21,7 +21,7 @@ FROM nginxinc/nginx-unprivileged:1.30.6-alpine
 
 LABEL org.opencontainers.image.title="achat-frontend" \
       org.opencontainers.image.description="Angular frontend of the achat microservices (DS Microservices GL5)" \
-      org.opencontainers.image.source="https://github.com/DivineSpeed/achat-microservices"
+      org.opencontainers.image.source="https://github.com/DivineSpeed/procurement-microservices"
 
 # #70: the backend is the API Gateway (the monolith achat-service:8089 is gone since Phase 3).
 # Defaults for Docker Compose (../docker-compose.yml): Docker's embedded DNS + the Gateway's container name.

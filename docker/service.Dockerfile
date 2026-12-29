@@ -32,8 +32,8 @@ ARG PORT
 ARG HEALTH_PATH=/actuator/health/liveness
 
 LABEL org.opencontainers.image.title="${MODULE}" \
-      org.opencontainers.image.description="achat microservices (DS Microservices GL5): ${MODULE}" \
-      org.opencontainers.image.source="https://github.com/DivineSpeed/achat-microservices"
+      org.opencontainers.image.description="achat microservices: ${MODULE}" \
+      org.opencontainers.image.source="https://github.com/DivineSpeed/procurement-microservices"
 
 # Non-root user with a numeric UID (Kubernetes can verify runAsNonRoot). The application files stay owned by
 # root: the service can read them, not change them.
